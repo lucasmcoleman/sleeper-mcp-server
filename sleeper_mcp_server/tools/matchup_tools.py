@@ -12,6 +12,7 @@ from typing import List, Optional, Dict, Any
 from ..sleeper_client import SleeperClient, SleeperAPIError
 from ..models import Matchup, League, ErrorResponse
 from ..cache import CacheManager, MATCHUP_FINAL_TTL, MATCHUP_LIVE_TTL
+from .league_tools import _owner_info
 
 logger = logging.getLogger(__name__)
 
@@ -148,15 +149,12 @@ class MatchupTools:
                             }
                             for user in users
                         }
-                        # Map roster_id to user info; unclaimed teams
-                        # (owner_id None) surface as "Unclaimed".
+                        # Map roster_id to user info via the shared
+                        # resolver: "Unclaimed" only when owner_id is
+                        # None; an owner missing from the user list
+                        # falls back to "User <id>" like roster tools.
                         for roster_id, owner_id in roster_to_owner.items():
-                            user_map[roster_id] = user_info_map.get(owner_id) or {
-                                "username": None,
-                                "display_name": "Unclaimed",
-                                "avatar": None,
-                                "is_owner": False
-                            }
+                            user_map[roster_id] = _owner_info(user_info_map, owner_id)
                 except Exception:
                     pass  # Continue without user mapping if roster fetch fails
             
@@ -324,15 +322,12 @@ class MatchupTools:
                             }
                             for user in users
                         }
-                        # Map roster_id to user info; unclaimed teams
-                        # (owner_id None) surface as "Unclaimed".
+                        # Map roster_id to user info via the shared
+                        # resolver: "Unclaimed" only when owner_id is
+                        # None; an owner missing from the user list
+                        # falls back to "User <id>" like roster tools.
                         for roster_id, owner_id in roster_to_owner.items():
-                            user_map[roster_id] = user_info_map.get(owner_id) or {
-                                "username": None,
-                                "display_name": "Unclaimed",
-                                "avatar": None,
-                                "is_owner": False
-                            }
+                            user_map[roster_id] = _owner_info(user_info_map, owner_id)
                 except Exception:
                     pass  # Continue without user mapping if roster fetch fails
             

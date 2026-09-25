@@ -205,6 +205,60 @@ async def test_unclaimed_roster_shows_as_unclaimed():
     assert by_id[1]["owner_info"]["display_name"] == "Alice"
 
 
+@pytest.mark.asyncio
+async def test_matchups_owner_missing_from_user_list_is_not_unclaimed():
+    # A roster with a real owner who is simply absent from the users
+    # list must fall back to "User <id>", not "Unclaimed" (nit #2).
+    tools, _ = _matchup_tools(
+        [_matchup(1, 10.0), _matchup(2, 5.0)],
+        NflState(season="2026", season_type="regular", week=3),
+    )
+    owned = Roster.model_validate({
+        "roster_id": 1, "owner_id": "ghost", "league_id": "L1",
+        "players": [], "starters": [],
+    })
+    unowned = Roster.model_validate({
+        "roster_id": 2, "owner_id": None, "league_id": "L1",
+        "players": [], "starters": [],
+    })
+    tools.client.get_league_users = AsyncMock(return_value=[
+        User.model_validate({
+            "user_id": "u1", "username": "alice", "display_name": "Alice",
+        })
+    ])
+    tools.client.get_league_rosters = AsyncMock(return_value=[owned, unowned])
+    result = await tools.get_matchups("L1", 3)
+    by_id = {t["roster_id"]: t for m in result["matchups"] for t in m["teams"]}
+    assert by_id[1]["user_info"]["display_name"] == "User ghost"
+    assert by_id[2]["user_info"]["display_name"] == "Unclaimed"
+
+
+@pytest.mark.asyncio
+async def test_matchup_scores_owner_missing_from_user_list_is_not_unclaimed():
+    tools, _ = _matchup_tools(
+        [_matchup(1, 10.0), _matchup(2, 5.0)],
+        NflState(season="2026", season_type="regular", week=3),
+    )
+    owned = Roster.model_validate({
+        "roster_id": 1, "owner_id": "ghost", "league_id": "L1",
+        "players": [], "starters": [],
+    })
+    unowned = Roster.model_validate({
+        "roster_id": 2, "owner_id": None, "league_id": "L1",
+        "players": [], "starters": [],
+    })
+    tools.client.get_league_users = AsyncMock(return_value=[
+        User.model_validate({
+            "user_id": "u1", "username": "alice", "display_name": "Alice",
+        })
+    ])
+    tools.client.get_league_rosters = AsyncMock(return_value=[owned, unowned])
+    result = await tools.get_matchup_scores("L1", 3)
+    by_id = {s["roster_id"]: s for s in result["scores"]}
+    assert by_id[1]["user_info"]["display_name"] == "User ghost"
+    assert by_id[2]["user_info"]["display_name"] == "Unclaimed"
+
+
 # Real winners-bracket payload shape from the live Sleeper API
 # (league 305032039294324736, 2018, complete).
 WINNERS_BRACKET = [

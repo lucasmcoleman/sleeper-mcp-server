@@ -259,14 +259,14 @@ class BracketEntry(BaseModel):
     """One slot of a playoff bracket (/league/<id>/winners_bracket, losers_bracket).
 
     Bracket payloads use a different shape than weekly matchups: teams are
-    referenced by roster id in t1/t2, w/l point to winners/losers slot
-    ids, and t1_from/t2_from track advancement from earlier rounds.
+    referenced by roster id in t1/t2, w/l carry the winner's and loser's
+    roster ids, and t1_from/t2_from track advancement from earlier rounds.
     """
     m: int = Field(..., description="Match number within the bracket")
     r: int = Field(..., description="Round number")
-    l: Optional[int] = Field(None, description="Level in the bracket")
-    p: Optional[int] = Field(None, description="Position (losers bracket)")
-    w: Optional[int] = Field(None, description="Winner slot/marker")
+    l: Optional[int] = Field(None, description="Loser roster id for this match")
+    p: Optional[int] = Field(None, description="Placement this match decides")
+    w: Optional[int] = Field(None, description="Winner roster id for this match")
     t1: Optional[int] = Field(None, description="Roster id of team 1")
     t2: Optional[int] = Field(None, description="Roster id of team 2")
     t1_from: Optional[Dict[str, Any]] = Field(None, description="Advancement source for team 1")
