@@ -53,6 +53,21 @@ class MatchupTools:
         
         return None
     
+    async def _ttl_for_week(self, week: int) -> int:
+        """Choose a cache TTL from the live NFL state instead of the data.
+
+        The current week in-season (and future scheduled weeks, so that a
+        just-posted slate is not pinned for an hour) gets the short live
+        TTL; past weeks and the offseason get the long final TTL.
+        """
+        try:
+            state = await self.client.get_nfl_state()
+        except Exception:
+            return MATCHUP_LIVE_TTL
+        if state.season_type in ("regular", "post") and week >= state.week:
+            return MATCHUP_LIVE_TTL
+        return MATCHUP_FINAL_TTL
+    
     async def get_matchups(self, league_id: str, week: int) -> dict:
         """
         Get matchups for a specific week in a league.
@@ -133,10 +148,15 @@ class MatchupTools:
                             }
                             for user in users
                         }
-                        # Map roster_id to user info
+                        # Map roster_id to user info; unclaimed teams
+                        # (owner_id None) surface as "Unclaimed".
                         for roster_id, owner_id in roster_to_owner.items():
-                            if owner_id in user_info_map:
-                                user_map[roster_id] = user_info_map[owner_id]
+                            user_map[roster_id] = user_info_map.get(owner_id) or {
+                                "username": None,
+                                "display_name": "Unclaimed",
+                                "avatar": None,
+                                "is_owner": False
+                            }
                 except Exception:
                     pass  # Continue without user mapping if roster fetch fails
             
@@ -210,13 +230,11 @@ class MatchupTools:
                 "total_matchups": len(formatted_matchups)
             }
             
-            # Cache the result - shorter TTL for current week, longer for completed weeks
-            # Assume current week if points are still changing (incomplete matchups)
-            is_live = any(
-                any(team["points"] > 0 and team.get("players_points") for team in matchup["teams"])
-                for matchup in formatted_matchups
-            )
-            ttl = MATCHUP_LIVE_TTL if is_live else MATCHUP_FINAL_TTL
+            # Cache based on the NFL state rather than whether points have
+            # appeared: a scheduled week with 0-0 scores is the current or
+            # upcoming week and must not be pinned for an hour, and a past
+            # week is final whether or not it has scores.
+            ttl = await self._ttl_for_week(week)
             
             self.cache.set(cache_key, result, ttl)
             
@@ -306,10 +324,15 @@ class MatchupTools:
                             }
                             for user in users
                         }
-                        # Map roster_id to user info
+                        # Map roster_id to user info; unclaimed teams
+                        # (owner_id None) surface as "Unclaimed".
                         for roster_id, owner_id in roster_to_owner.items():
-                            if owner_id in user_info_map:
-                                user_map[roster_id] = user_info_map[owner_id]
+                            user_map[roster_id] = user_info_map.get(owner_id) or {
+                                "username": None,
+                                "display_name": "Unclaimed",
+                                "avatar": None,
+                                "is_owner": False
+                            }
                 except Exception:
                     pass  # Continue without user mapping if roster fetch fails
             
@@ -447,9 +470,9 @@ class MatchupTools:
                 }
             }
             
-            # Cache for 5 minutes during active games, 1 hour for completed weeks
-            has_active_scoring = any(score["points"] > 0 for score in matchup_scores)
-            ttl = MATCHUP_LIVE_TTL if has_active_scoring else MATCHUP_FINAL_TTL
+            # Cache based on the NFL state: current/upcoming in-season weeks
+            # stay live; past weeks and the offseason are final.
+            ttl = await self._ttl_for_week(week)
             
             self.cache.set(cache_key, result, ttl)
             

@@ -16,6 +16,23 @@ from ..cache import CacheManager, LEAGUE_LIST_TTL, LEAGUE_SETTINGS_TTL, ROSTER_T
 logger = logging.getLogger(__name__)
 
 
+def _owner_info(user_map: dict, owner_id: Optional[str]) -> dict:
+    """Resolve owner display info; None owner means an unclaimed team."""
+    if not owner_id:
+        return {
+            "username": None,
+            "display_name": "Unclaimed",
+            "avatar": None,
+            "is_owner": False,
+        }
+    return user_map.get(owner_id, {
+        "username": None,
+        "display_name": f"User {owner_id}",
+        "avatar": None,
+        "is_owner": False,
+    })
+
+
 class LeagueTools:
     """Collection of MCP tools for league management functionality."""
     
@@ -299,12 +316,19 @@ class LeagueTools:
                     {
                         "roster_id": roster.roster_id,
                         "owner_id": roster.owner_id,
-                        "owner_info": user_map.get(roster.owner_id, {
-                            "username": None,
-                            "display_name": f"User {roster.owner_id}",
-                            "avatar": None,
-                            "is_owner": False
-                        }),
+                        "owner_info": (
+                            user_map.get(roster.owner_id, {
+                                "username": None,
+                                "display_name": f"User {roster.owner_id}",
+                                "avatar": None,
+                                "is_owner": False
+                            }) if roster.owner_id else {
+                                "username": None,
+                                "display_name": "Unclaimed",
+                                "avatar": None,
+                                "is_owner": False
+                            }
+                        ),
                         "players": enrich_player_list_with_draft(roster.players),
                         "starters": enrich_player_list_with_draft(roster.starters),
                         "reserve": enrich_player_list_with_draft(roster.reserve),
@@ -421,12 +445,7 @@ class LeagueTools:
                     {
                         "roster_id": roster.roster_id,
                         "owner_id": roster.owner_id,
-                        "owner_info": user_map.get(roster.owner_id, {
-                            "username": None,
-                            "display_name": f"User {roster.owner_id}",
-                            "avatar": None,
-                            "is_owner": False
-                        }),
+                        "owner_info": _owner_info(user_map, roster.owner_id),
                         "players": enrich_player_list(roster.players),
                         "starters": enrich_player_list(roster.starters),
                         "reserve": enrich_player_list(roster.reserve),
@@ -571,12 +590,7 @@ class LeagueTools:
             # Create roster-to-user mapping
             roster_mapping = []
             for roster in rosters:
-                user_info = user_map.get(roster.owner_id, {
-                    "username": None,
-                    "display_name": f"User {roster.owner_id}",
-                    "avatar": None,
-                    "is_owner": False
-                })
+                user_info = _owner_info(user_map, roster.owner_id)
                 
                 roster_mapping.append({
                     "roster_id": roster.roster_id,
@@ -744,8 +758,13 @@ class LeagueTools:
                 "draft_order": draft_order
             }
             
-            # Cache the result for 24 hours (draft data doesn't change)
-            self.cache.set(cache_key, result, LEAGUE_SETTINGS_TTL)
+            # Cache draft results long only once the draft is complete;
+            # an in-progress draft changes pick by pick, so keep it short.
+            if result["status"] == "complete":
+                draft_ttl = LEAGUE_SETTINGS_TTL
+            else:
+                draft_ttl = min(60, LEAGUE_SETTINGS_TTL)
+            self.cache.set(cache_key, result, draft_ttl)
             
             logger.info(f"Retrieved draft data with {len(formatted_picks)} picks for league {league_id}")
             return result

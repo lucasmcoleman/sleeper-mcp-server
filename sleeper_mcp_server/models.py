@@ -195,7 +195,7 @@ class PlayerStats(BaseModel):
 class Roster(BaseModel):
     """Model for team roster information."""
     roster_id: int = Field(..., ge=1, description="Unique roster identifier")
-    owner_id: str = Field(..., description="User ID of roster owner")
+    owner_id: Optional[str] = Field(None, description="User ID of roster owner; None for unclaimed teams")
     league_id: str = Field(..., description="League identifier")
     players: List[str] = Field(default_factory=list, description="List of player IDs")
     starters: List[str] = Field(default_factory=list, description="Starting lineup player IDs")
@@ -253,6 +253,26 @@ class Matchup(BaseModel):
                     f"Matchup roster {self.roster_id}: starters not in players: {missing}"
                 )
         return self
+
+
+class BracketEntry(BaseModel):
+    """One slot of a playoff bracket (/league/<id>/winners_bracket, losers_bracket).
+
+    Bracket payloads use a different shape than weekly matchups: teams are
+    referenced by roster id in t1/t2, w/l point to winners/losers slot
+    ids, and t1_from/t2_from track advancement from earlier rounds.
+    """
+    m: int = Field(..., description="Match number within the bracket")
+    r: int = Field(..., description="Round number")
+    l: Optional[int] = Field(None, description="Level in the bracket")
+    p: Optional[int] = Field(None, description="Position (losers bracket)")
+    w: Optional[int] = Field(None, description="Winner slot/marker")
+    t1: Optional[int] = Field(None, description="Roster id of team 1")
+    t2: Optional[int] = Field(None, description="Roster id of team 2")
+    t1_from: Optional[Dict[str, Any]] = Field(None, description="Advancement source for team 1")
+    t2_from: Optional[Dict[str, Any]] = Field(None, description="Advancement source for team 2")
+    t1_score: Optional[float] = Field(None, description="Team 1 score if present")
+    t2_score: Optional[float] = Field(None, description="Team 2 score if present")
 
 
 class MatchupScore(BaseModel):

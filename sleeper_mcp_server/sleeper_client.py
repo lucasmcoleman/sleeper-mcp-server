@@ -22,6 +22,7 @@ from .models import (
     PlayerStats,
     Roster,
     Matchup,
+    BracketEntry,
     ErrorResponse,
     NflState,
 )
@@ -554,53 +555,53 @@ class SleeperClient:
         
         return matchups
     
-    async def get_winners_bracket(self, league_id: str) -> List[Matchup]:
+    async def get_winners_bracket(self, league_id: str) -> List[BracketEntry]:
         """
         Get winners bracket playoff matchups.
-        
+
         Args:
             league_id: League ID
             
         Returns:
-            List of Matchup models
+            List of BracketEntry models
         """
         data = await self._make_request("GET", f"/league/{league_id}/winners_bracket")
         if not data:
             return []
         
-        matchups = []
-        for matchup_data in data:
+        entries = []
+        for entry_data in data:
             try:
-                matchups.append(Matchup.model_validate(matchup_data))
+                entries.append(BracketEntry.model_validate(entry_data))
             except ValidationError as e:
-                logger.warning(f"Failed to validate bracket matchup data: {e}")
+                logger.warning(f"Failed to validate winners bracket entry data: {e}")
                 continue
         
-        return matchups
+        return entries
     
-    async def get_losers_bracket(self, league_id: str) -> List[Matchup]:
+    async def get_losers_bracket(self, league_id: str) -> List[BracketEntry]:
         """
         Get losers bracket playoff matchups.
-        
+
         Args:
             league_id: League ID
             
         Returns:
-            List of Matchup models
+            List of BracketEntry models
         """
         data = await self._make_request("GET", f"/league/{league_id}/losers_bracket")
         if not data:
             return []
         
-        matchups = []
-        for matchup_data in data:
+        entries = []
+        for entry_data in data:
             try:
-                matchups.append(Matchup.model_validate(matchup_data))
+                entries.append(BracketEntry.model_validate(entry_data))
             except ValidationError as e:
-                logger.warning(f"Failed to validate bracket matchup data: {e}")
+                logger.warning(f"Failed to validate losers bracket entry data: {e}")
                 continue
         
-        return matchups
+        return entries
     
     # Draft endpoints (for future use)
     
