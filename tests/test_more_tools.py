@@ -33,7 +33,7 @@ DRAFT_ID = "289646328508579840"
 
 
 def load(name):
-    return json.loads((FIXTURES / name).read_text())
+    return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
 
 
 def fresh_cache():
