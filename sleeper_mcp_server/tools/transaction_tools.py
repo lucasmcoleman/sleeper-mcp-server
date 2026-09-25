@@ -624,10 +624,21 @@ class TransactionTools:
                 # record: the winners-bracket p=1 match's winner first, then
                 # league.metadata.latest_league_winner_roster_id, and only
                 # then the best-record team (explicitly labelled as such).
+                # Only a missing bracket (404 / empty) may fall back: a
+                # transient failure (429/5xx/network) must surface as an
+                # error via the outer handler, never silently downgrade the
+                # champion and cache that wrong answer for 24h.
                 try:
                     bracket = await self.client.get_winners_bracket(current_id)
-                except Exception:
-                    bracket = []
+                except SleeperAPIError as e:
+                    if e.status_code == 404:
+                        logger.info(
+                            f"No winners bracket recorded for {current_id}; "
+                            "falling back to metadata/best-record champion"
+                        )
+                        bracket = []
+                    else:
+                        raise
                 final_match = next(
                     (e for e in (bracket or []) if e.p == 1 and e.w), None
                 )

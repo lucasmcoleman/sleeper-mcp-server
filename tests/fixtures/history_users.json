@@ -1,140 +1,226 @@
 {
- "2018": [
-  {
-   "avatar": "cc12ec49965eb7856f84d71cf85306af",
-   "display_name": "2KSports",
-   "is_bot": null,
-   "is_owner": true,
-   "league_id": "289646328504385536",
-   "metadata": {
-    "allow_pn": "on",
-    "mascot_item_type_id_leg_16": "dawg-pound",
-    "mascot_item_type_id_leg_17": "dawg-pound",
-    "mention_pn": "on",
-    "player_nickname_update": "on",
-    "team_name": "Giant Dolphins",
-    "team_name_update": "on",
-    "transaction_commissioner": "on",
-    "transaction_free_agent": "on",
-    "transaction_trade": "on",
-    "transaction_waiver": "on",
-    "user_message_pn": "on"
-   },
-   "settings": null,
-   "user_id": "457511950237696"
-  },
-  {
-   "avatar": "nfl_sf",
-   "display_name": "sunny",
-   "is_bot": null,
-   "is_owner": false,
-   "league_id": "289646328504385536",
-   "metadata": {
-    "allow_pn": "off",
-    "mention_pn": "on",
-    "player_nickname_update": "off",
-    "team_name_update": "off",
-    "transaction_commissioner": "off",
-    "transaction_free_agent": "off",
-    "transaction_trade": "off",
-    "transaction_waiver": "off",
-    "user_message_pn": "off"
-   },
-   "settings": null,
-   "user_id": "476735150112768"
-  },
-  {
-   "avatar": "eefceb945b9159798eac0eb764d3fbc4",
-   "display_name": "TKO",
-   "is_bot": null,
-   "is_owner": false,
-   "league_id": "289646328504385536",
-   "metadata": {
-    "allow_pn": "on",
-    "mention_pn": "on",
-    "player_nickname_update": "on",
-    "team_name": "Not saved by the Bell",
-    "team_name_update": "on",
-    "transaction_commissioner": "on",
-    "transaction_free_agent": "on",
-    "transaction_trade": "on",
-    "transaction_waiver": "on",
-    "user_message_pn": "off"
-   },
-   "settings": null,
-   "user_id": "521611313037312"
-  },
-  {
-   "avatar": "0b0c6764f4ca773e86260b43c1731dfe",
-   "display_name": "feiyingx",
-   "is_bot": null,
-   "is_owner": true,
-   "league_id": "289646328504385536",
-   "metadata": {
-    "allow_pn": "on",
-    "mention_pn": "on",
-    "team_name": "\ud83d\udd25Gordon x Gordon \ud83d\udd25"
-   },
-   "settings": null,
-   "user_id": "667279356739584"
-  }
- ],
- "2017": [
-  {
-   "avatar": "cc12ec49965eb7856f84d71cf85306af",
-   "display_name": "2KSports",
-   "is_bot": null,
-   "is_owner": true,
-   "league_id": "198946952535085056",
-   "metadata": {
-    "allow_pn": "on",
-    "mention_pn": "on",
-    "team_name": "Drake Show"
-   },
-   "settings": null,
-   "user_id": "457511950237696"
-  },
-  {
-   "avatar": "eefceb945b9159798eac0eb764d3fbc4",
-   "display_name": "TKO",
-   "is_bot": null,
-   "is_owner": null,
-   "league_id": "198946952535085056",
-   "metadata": {
-    "allow_pn": "off",
-    "mention_pn": "off",
-    "team_name": "Beast Mode test test test"
-   },
-   "settings": null,
-   "user_id": "521611313037312"
-  },
-  {
-   "avatar": "0b0c6764f4ca773e86260b43c1731dfe",
-   "display_name": "feiyingx",
-   "is_bot": null,
-   "is_owner": null,
-   "league_id": "198946952535085056",
-   "metadata": {
-    "allow_pn": "on",
-    "mention_pn": "on",
-    "team_name": "Big \ud83c\udfc8Baller Brand"
-   },
-   "settings": null,
-   "user_id": "667279356739584"
-  },
-  {
-   "avatar": "b8480242e9f64b299dc4b311d53e91c5",
-   "display_name": "tobrepeels",
-   "is_bot": null,
-   "is_owner": null,
-   "league_id": "198946952535085056",
-   "metadata": {
-    "allow_pn": "off",
-    "mention_pn": "off",
-    "team_name": "Balls 2 the Rawls"
-   },
-   "settings": null,
-   "user_id": "720638189125632"
-  }
- ]
+  "2018": [
+    {
+      "user_id": "457511950237696",
+      "display_name": "2KSports",
+      "league_id": "289646328504385536",
+      "is_owner": true,
+      "metadata": {
+        "team_name": "Giant Dolphins"
+      }
+    },
+    {
+      "user_id": "476735150112768",
+      "display_name": "sunny",
+      "league_id": "289646328504385536",
+      "is_owner": false,
+      "metadata": {}
+    },
+    {
+      "user_id": "521611313037312",
+      "display_name": "TKO",
+      "league_id": "289646328504385536",
+      "is_owner": false,
+      "metadata": {
+        "team_name": "Not saved by the Bell"
+      }
+    },
+    {
+      "user_id": "667279356739584",
+      "display_name": "feiyingx",
+      "league_id": "289646328504385536",
+      "is_owner": true,
+      "metadata": {
+        "team_name": "🔥Gordon x Gordon 🔥"
+      }
+    },
+    {
+      "user_id": "720638189125632",
+      "display_name": "tobrepeels",
+      "league_id": "289646328504385536",
+      "is_owner": true,
+      "metadata": {}
+    },
+    {
+      "user_id": "3975968863961088",
+      "display_name": "TOBOT",
+      "league_id": "289646328504385536",
+      "is_owner": false,
+      "metadata": {}
+    },
+    {
+      "user_id": "31161755661385728",
+      "display_name": "Discarded",
+      "league_id": "289646328504385536",
+      "is_owner": false,
+      "metadata": {
+        "team_name": "Who needs RB’s"
+      }
+    },
+    {
+      "user_id": "61960473868124160",
+      "display_name": "akahotcheetos",
+      "league_id": "289646328504385536",
+      "is_owner": true,
+      "metadata": {
+        "team_name": "PA champ. 💩 "
+      }
+    },
+    {
+      "user_id": "76888557872365568",
+      "display_name": "canzhi",
+      "league_id": "289646328504385536",
+      "is_owner": false,
+      "metadata": {}
+    },
+    {
+      "user_id": "189140835533586432",
+      "display_name": "progamer",
+      "league_id": "289646328504385536",
+      "is_owner": false,
+      "metadata": {
+        "team_name": "Kamara is the new DJ"
+      }
+    },
+    {
+      "user_id": "228297280283734016",
+      "display_name": "liangsharon24",
+      "league_id": "289646328504385536",
+      "is_owner": false,
+      "metadata": {
+        "team_name": "🍿🏖🍻"
+      }
+    },
+    {
+      "user_id": "313952381563858944",
+      "display_name": "evbettor",
+      "league_id": "289646328504385536",
+      "is_owner": false,
+      "metadata": {
+        "team_name": "Bless em 🙏🇨🇱"
+      }
+    },
+    {
+      "user_id": "314278749690396672",
+      "display_name": "deshine",
+      "league_id": "289646328504385536",
+      "is_owner": false,
+      "metadata": {
+        "team_name": "Pickle Rick Mahomes"
+      }
+    },
+    {
+      "user_id": "380479821538410496",
+      "display_name": "lamgigi",
+      "league_id": "289646328504385536",
+      "is_owner": false,
+      "metadata": {}
+    }
+  ],
+  "2017": [
+    {
+      "user_id": "457511950237696",
+      "display_name": "2KSports",
+      "league_id": "198946952535085056",
+      "is_owner": true,
+      "metadata": {
+        "team_name": "Drake Show"
+      }
+    },
+    {
+      "user_id": "521611313037312",
+      "display_name": "TKO",
+      "league_id": "198946952535085056",
+      "is_owner": null,
+      "metadata": {
+        "team_name": "Beast Mode test test test"
+      }
+    },
+    {
+      "user_id": "667279356739584",
+      "display_name": "feiyingx",
+      "league_id": "198946952535085056",
+      "is_owner": null,
+      "metadata": {
+        "team_name": "Big 🏈Baller Brand"
+      }
+    },
+    {
+      "user_id": "720638189125632",
+      "display_name": "tobrepeels",
+      "league_id": "198946952535085056",
+      "is_owner": null,
+      "metadata": {
+        "team_name": "Balls 2 the Rawls"
+      }
+    },
+    {
+      "user_id": "3975968863961088",
+      "display_name": "TOBOT",
+      "league_id": "198946952535085056",
+      "is_owner": null,
+      "metadata": {
+        "team_name": "😴🤖🧙‍♂️🏈"
+      }
+    },
+    {
+      "user_id": "31161755661385728",
+      "display_name": "Discarded",
+      "league_id": "198946952535085056",
+      "is_owner": null,
+      "metadata": {
+        "team_name": "Discarded"
+      }
+    },
+    {
+      "user_id": "61960473868124160",
+      "display_name": "akahotcheetos",
+      "league_id": "198946952535085056",
+      "is_owner": null,
+      "metadata": {
+        "team_name": "Defending champs"
+      }
+    },
+    {
+      "user_id": "76383625922625536",
+      "display_name": "ProfessorBhaer",
+      "league_id": "198946952535085056",
+      "is_owner": null,
+      "metadata": {
+        "team_name": "Beast Coast"
+      }
+    },
+    {
+      "user_id": "76792671242698752",
+      "display_name": "stox",
+      "league_id": "198946952535085056",
+      "is_owner": null,
+      "metadata": {
+        "team_name": "Team Skull"
+      }
+    },
+    {
+      "user_id": "188962928198688768",
+      "display_name": "sirchuckles",
+      "league_id": "198946952535085056",
+      "is_owner": null,
+      "metadata": {}
+    },
+    {
+      "user_id": "189140835533586432",
+      "display_name": "progamer",
+      "league_id": "198946952535085056",
+      "is_owner": null,
+      "metadata": {
+        "team_name": "David Johnson Fan Boi"
+      }
+    },
+    {
+      "user_id": "208090503286099968",
+      "display_name": "hookem62",
+      "league_id": "198946952535085056",
+      "is_owner": null,
+      "metadata": {}
+    }
+  ]
 }

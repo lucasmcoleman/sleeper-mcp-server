@@ -2,9 +2,12 @@
 projections, user drafts, league history, available players).
 
 All JSON under tests/fixtures/ was recorded ONCE from the live public
-Sleeper API (league 289646328504385536 / 2018 'Sleeper Friends League',
-bracket league 305032039294324736, plus live projections rows) and
-trimmed small. These tests make NO live calls: they load fixtures and
+Sleeper API and trimmed small. The league-history and bracket fixtures are
+one-league coherent: the 2018 fixtures (leagues, rosters, users, brackets)
+all come from league 289646328504385536, and the 2017 fixtures from its
+real previous-league 198946952535085056 — no cross-league splicing.
+The only non-live fixture data is explicitly labelled 'synthetic' in the
+filename or inline. These tests make NO live calls: they load fixtures and
 AsyncMock the client with them.
 """
 
@@ -24,8 +27,8 @@ from sleeper_mcp_server.tools.player_tools import PlayerTools
 from sleeper_mcp_server.tools.transaction_tools import TransactionTools
 
 FIXTURES = Path(__file__).parent / "fixtures"
-LEAGUE_ID = "289646328504385536"
-BRACKET_LEAGUE_ID = "305032039294324736"
+LEAGUE_ID = "289646328504385536"          # 2018 'Sleeper Friends League'
+PREV_LEAGUE_ID = "198946952535085056"     # its real previous_league_id (2017)
 DRAFT_ID = "289646328508579840"
 
 
@@ -78,6 +81,12 @@ def roster_models(season_key="2018"):
     from sleeper_mcp_server.models import Roster
 
     return [Roster.model_validate(r) for r in load("history_rosters.json")[season_key]]
+
+
+def users_models(season="2018"):
+    """User models recorded live from that season's OWN league
+    (2018 -> 289646328504385536, 2017 -> 198946952535085056)."""
+    return [User.model_validate(u) for u in load("history_users.json")[season]]
 
 
 def player_map_fixture():
@@ -350,28 +359,30 @@ async def test_get_draft_traded_picks():
 
 @pytest.mark.asyncio
 async def test_get_playoff_bracket_winners_with_names_and_advancement():
+    # winners_bracket.json re-recorded live from LEAGUE_ID itself
+    # (one-league coherent with the history fixtures).
     entries = [BracketEntry.model_validate(e) for e in load("winners_bracket.json")]
     client = MagicMock()
     client.get_winners_bracket = AsyncMock(return_value=entries)
     client.get_losers_bracket = AsyncMock(return_value=[])
     client.get_league_rosters = AsyncMock(return_value=roster_models())
-    client.get_league_users = AsyncMock(return_value=make_users())
+    client.get_league_users = AsyncMock(return_value=users_models("2018"))
     tools = TransactionTools(client, fresh_cache())
 
-    result = await tools.get_playoff_bracket(BRACKET_LEAGUE_ID, bracket="winners")
+    result = await tools.get_playoff_bracket(LEAGUE_ID, bracket="winners")
     assert result["count"] == 7
-    # winners fixture match 1: t1=roster 4, t2=roster 2, w=4, l=2
+    # Recorded match 1: t1=roster 5, t2=roster 1, w=1, l=5
     m1 = next(e for e in result["entries"] if e["match"] == 1)
-    assert m1["w"] == 4
-    assert m1["w_team"] == "KayleeH"        # roster 4's display name from the map
-    assert m1["l_team"] == "Giant Dolphins"  # roster 2's display name
-    # match 3's t2 advanced from the winner of match 1 (roster 4)
+    assert m1["w"] == 1
+    assert m1["w_team"] == "Kamara is the new DJ"   # roster 1's live team name
+    assert m1["l_team"] == "tobrepeels"             # roster 5's live team name
+    # match 3's t2 advanced from the winner of match 1 (roster 1)
     m3 = next(e for e in result["entries"] if e["match"] == 3)
     assert "winner of match 1" in m3["t2_from"]["readable"]
-    assert "KayleeH" in m3["t2_from"]["readable"]
+    assert "Kamara is the new DJ" in m3["t2_from"]["readable"]
 
     # invalid bracket rejected
-    bad = await tools.get_playoff_bracket(BRACKET_LEAGUE_ID, bracket="finals")
+    bad = await tools.get_playoff_bracket(LEAGUE_ID, bracket="finals")
     assert "error" in bad
 
 
@@ -381,14 +392,19 @@ async def test_get_playoff_bracket_losers_calls_losers_method():
     client = MagicMock()
     client.get_winners_bracket = AsyncMock(return_value=[])
     client.get_losers_bracket = AsyncMock(return_value=entries)
-    client.get_league_rosters = AsyncMock(return_value=[])
-    client.get_league_users = AsyncMock(return_value=[])
+    client.get_league_rosters = AsyncMock(return_value=roster_models())
+    client.get_league_users = AsyncMock(return_value=users_models("2018"))
     tools = TransactionTools(client, fresh_cache())
 
-    result = await tools.get_playoff_bracket(BRACKET_LEAGUE_ID, bracket="losers")
-    client.get_losers_bracket.assert_awaited_once_with(BRACKET_LEAGUE_ID)
+    result = await tools.get_playoff_bracket(LEAGUE_ID, bracket="losers")
+    client.get_losers_bracket.assert_awaited_once_with(LEAGUE_ID)
     assert result["bracket"] == "losers"
-    assert result["count"] == 1
+    # losers_bracket.json re-recorded from LEAGUE_ID: 7 matches,
+    # match 1 won by roster 7 ('Pickle Rick Mahomes').
+    assert result["count"] == 7
+    lm1 = next(e for e in result["entries"] if e["match"] == 1)
+    assert lm1["w"] == 7
+    assert lm1["w_team"] == "Pickle Rick Mahomes"
 
 
 # ---------------------------------------------------------------------------
@@ -509,8 +525,8 @@ async def test_get_user_drafts_unknown_user():
 async def test_get_league_history_follows_chain_two_seasons():
     leagues_blob = load("history_leagues.json")
     leagues = {
-        "289646328504385536": leagues_blob["2018"],
-        "198946952535085056": leagues_blob["2017"],
+        LEAGUE_ID: leagues_blob["2018"],
+        PREV_LEAGUE_ID: leagues_blob["2017"],
     }
     from sleeper_mcp_server.models import League
 
@@ -518,11 +534,18 @@ async def test_get_league_history_follows_chain_two_seasons():
         raw = leagues.get(lid)
         return League.model_validate(raw) if raw else None
 
-    winners = [BracketEntry.model_validate(e) for e in load("winners_bracket.json")]
+    winners18 = [BracketEntry.model_validate(e) for e in load("winners_bracket.json")]
+    winners17 = [
+        BracketEntry.model_validate(e) for e in load("winners_bracket_2017.json")
+    ]
 
     async def fake_bracket(lid):
-        # 2018 league has a completed playoff bracket; 2017 does not.
-        return winners if lid == LEAGUE_ID else []
+        # Each season gets the bracket recorded from that season's OWN league.
+        if lid == LEAGUE_ID:
+            return winners18
+        if lid == PREV_LEAGUE_ID:
+            return winners17
+        return []
 
     client = MagicMock()
     client.get_league = AsyncMock(side_effect=fake_get_league)
@@ -532,7 +555,9 @@ async def test_get_league_history_follows_chain_two_seasons():
         )
     )
     client.get_league_users = AsyncMock(
-        side_effect=lambda lid: make_users()
+        side_effect=lambda lid: users_models(
+            "2018" if lid == LEAGUE_ID else "2017"
+        )
     )
     client.get_winners_bracket = AsyncMock(side_effect=fake_bracket)
     tools = TransactionTools(client, fresh_cache())
@@ -544,25 +569,30 @@ async def test_get_league_history_follows_chain_two_seasons():
 
     # Fix 2: standings carry REAL team names, not 'Team N' placeholders.
     teams = {e["roster_id"]: e["team"] for e in s2018["standings"]}
-    assert teams[6] == "Hoosier Door"       # roster 6, 11-2 regular season
-    assert teams[4] == "KayleeH"           # playoff winner
+    assert teams[6] == "Bless em 🙏🇨🇱"  # roster 6, 11-2 regular season
     assert all(not t.startswith("Team ") for t in teams.values())
 
-    # Fix 3: champion = playoff winner (winners bracket p=1 match winner),
-    # NOT the best regular-season record. Fixture bracket final (m=6, p=1)
-    # was won by roster 4; roster 6 had the best record but LOST the final.
-    assert s2018["champion"]["roster_id"] == 4
-    assert s2018["champion"]["team"] == "KayleeH"
+    # Champion = playoff winner per the LIVE-recorded winners bracket of
+    # league 289646328504385536: the p=1 final (m=6) has w=6, so roster 6
+    # ('Bless em 🙏🇨🇱') won the title — it also holds the best regular-
+    # season record in this league. (An earlier comment claiming roster 6
+    # "lost the final" came from a different league's bracket and was false.)
+    assert s2018["champion"]["roster_id"] == 6
+    assert s2018["champion"]["team"] == "Bless em 🙏🇨🇱"
     assert s2018["champion_source"] == "playoff_bracket"
     assert len(s2018["standings"]) == 12
 
-    # second season is 2017 (chain followed), its champ comes from
-    # league.metadata.latest_league_winner_roster_id (roster 1, 9 wins)
+    # Second season is 2017 (chain followed via the real
+    # previous_league_id). Its champion comes from THAT league's own
+    # re-recorded bracket: the p=1 final (m=6) has w=4 -> roster 4,
+    # 'Defending champs'. (history_leagues.json is now verbatim live data:
+    # no hand-inserted latest_league_winner_roster_id.)
     s2017 = result["seasons"][1]
+    assert s2017["league_id"] == PREV_LEAGUE_ID
     assert s2017["season"] == "2017"
-    assert s2017["champion"]["roster_id"] == 1
-    assert s2017["champion"]["wins"] == 9
-    assert s2017["champion_source"] == "league_metadata"
+    assert s2017["champion"]["roster_id"] == 4
+    assert s2017["champion"]["team"] == "Defending champs"
+    assert s2017["champion_source"] == "playoff_bracket"
 
 
 @pytest.mark.asyncio
@@ -613,6 +643,157 @@ async def test_get_league_history_champion_falls_back_to_best_record_labelled():
     champ = result["seasons"][0]["champion"]
     assert champ["roster_id"] == 6  # best record
     assert "best_regular_season_record" in result["seasons"][0]["champion_source"]
+
+
+@pytest.mark.asyncio
+async def test_get_league_history_metadata_winner_synthetic():
+    """SYNTHETIC fixture: this is NOT live league data. Neither of the real
+    leagues carries metadata.latest_league_winner_roster_id (verified live:
+    the key is absent from 289646328504385536 and 198946952535085056),
+    so the league_metadata champion fallback is exercised with a hand-built
+    league whose bracket is a real 404 (missing, not transient)."""
+    from sleeper_mcp_server.models import League, Roster
+    from sleeper_mcp_server.sleeper_client import SleeperAPIError
+
+    lg = League.model_validate(
+        {
+            "league_id": "SYNTH-META",
+            "name": "SYNTHETIC Metadata-Winner League",
+            "season": "2016",
+            "status": "complete",
+            "metadata": {"latest_league_winner_roster_id": 1},
+            "settings": {"num_teams": 2, "playoff_teams": 2},
+            "roster_positions": ["QB"],
+            "total_rosters": 2,
+            "previous_league_id": None,
+        }
+    )
+    rosters = [
+        Roster.model_validate(
+            {
+                "roster_id": 1,
+                "owner_id": "189140835533586432",
+                "league_id": "SYNTH-META",
+                "settings": {"wins": 7, "losses": 6},
+            }
+        ),
+        Roster.model_validate(
+            {
+                "roster_id": 6,
+                "owner_id": "313952381563858944",
+                "league_id": "SYNTH-META",
+                "settings": {"wins": 11, "losses": 2},
+            }
+        ),
+    ]
+    client = MagicMock()
+    client.get_league = AsyncMock(return_value=lg)
+    client.get_league_rosters = AsyncMock(return_value=rosters)
+    client.get_league_users = AsyncMock(return_value=make_users())
+    # Bracket genuinely missing -> 404 -> the documented fallback path.
+    client.get_winners_bracket = AsyncMock(
+        side_effect=SleeperAPIError("not found", status_code=404)
+    )
+    tools = TransactionTools(client, fresh_cache())
+
+    result = await tools.get_league_history("SYNTH-META")
+    assert result["seasons"][0]["champion"]["roster_id"] == 1
+    assert result["seasons"][0]["champion_source"] == "league_metadata"
+    # a missing-bracket fallback IS cacheable (it is a settled answer)
+    tools.cache.set.assert_called()
+
+
+@pytest.mark.asyncio
+async def test_get_league_history_transient_bracket_error_surfaces_not_cached():
+    """A 429 on the bracket call must surface as an error, NOT silently fall
+    back to the best-record champion, and must NOT be cached."""
+    from sleeper_mcp_server.models import League, Roster
+    from sleeper_mcp_server.sleeper_client import SleeperAPIError
+
+    lg = League.model_validate(
+        {
+            "league_id": "TB",
+            "name": "Transient Bracket League",
+            "season": "2021",
+            "status": "complete",
+            "settings": {"num_teams": 2, "playoff_teams": 2},
+            "roster_positions": ["QB"],
+            "total_rosters": 2,
+            "previous_league_id": None,
+        }
+    )
+    rosters = [
+        Roster.model_validate(
+            {
+                "roster_id": 1,
+                "owner_id": "189140835533586432",
+                "league_id": "TB",
+                "settings": {"wins": 7, "losses": 6},
+            }
+        ),
+        Roster.model_validate(
+            {
+                "roster_id": 6,
+                "owner_id": "313952381563858944",
+                "league_id": "TB",
+                "settings": {"wins": 11, "losses": 2},
+            }
+        ),
+    ]
+    cache = fresh_cache()
+    client = MagicMock()
+    client.get_league = AsyncMock(return_value=lg)
+    client.get_league_rosters = AsyncMock(return_value=rosters)
+    client.get_league_users = AsyncMock(return_value=make_users())
+    client.get_winners_bracket = AsyncMock(
+        side_effect=SleeperAPIError(
+            "Rate limited", status_code=429, retry_after=30
+        )
+    )
+    tools = TransactionTools(client, cache)
+
+    result = await tools.get_league_history("TB")
+    # Error surfaced, with retry_after — not a silently-wrong champion.
+    assert "error" in result
+    assert "Rate limited" in result["error"]
+    assert result["retry_after"] == 30
+    assert "seasons" not in result
+    # nothing cached for this key
+    cache.set.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_get_league_history_5xx_bracket_error_surfaces_not_cached():
+    """Same contract for a 5xx (also transient)."""
+    from sleeper_mcp_server.models import League
+    from sleeper_mcp_server.sleeper_client import SleeperAPIError
+
+    lg = League.model_validate(
+        {
+            "league_id": "TB5",
+            "name": "Server Error Bracket League",
+            "season": "2022",
+            "status": "complete",
+            "settings": {"num_teams": 2, "playoff_teams": 2},
+            "roster_positions": ["QB"],
+            "total_rosters": 2,
+            "previous_league_id": None,
+        }
+    )
+    cache = fresh_cache()
+    client = MagicMock()
+    client.get_league = AsyncMock(return_value=lg)
+    client.get_league_rosters = AsyncMock(return_value=[])
+    client.get_league_users = AsyncMock(return_value=[])
+    client.get_winners_bracket = AsyncMock(
+        side_effect=SleeperAPIError("Server error 502 after retries", status_code=502)
+    )
+    tools = TransactionTools(client, cache)
+
+    result = await tools.get_league_history("TB5")
+    assert "error" in result
+    assert "502" in result["error"]
+    cache.set.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -676,6 +857,9 @@ async def test_get_league_history_caps_at_ten_hops():
     client.get_league = AsyncMock(side_effect=lambda lid: league_for(int(lid[1:])))
     client.get_league_rosters = AsyncMock(return_value=[])
     client.get_league_users = AsyncMock(return_value=[])
+    # Bracket mocked: the catch-all around it is gone (transient errors must
+    # surface), so this test needs an explicit empty-bracket stub.
+    client.get_winners_bracket = AsyncMock(return_value=[])
     tools = TransactionTools(client, fresh_cache())
 
     result = await tools.get_league_history("L0")
@@ -711,27 +895,32 @@ async def test_get_available_players_excludes_rostered_ranks_by_trending():
 
     client = MagicMock()
     # Fix 1: available-players now filters the client's cached full player
-    # map (get_players) in memory; get_active_players must NOT be called.
+    # map (get_players) in memory; a dedicated active-map download must
+    # NOT happen (get_active_players was removed as dead code — see the
+    # real-class assertion at the end of this test).
     client.get_players = AsyncMock(return_value=active)
-    client.get_active_players = AsyncMock(
-        side_effect=AssertionError("must not re-download the active map")
-    )
     client.get_league_rosters = AsyncMock(return_value=rosters)
     client.get_trending_players = AsyncMock(return_value=trending)
     tools = PlayerTools(client, fresh_cache())
 
     result = await tools.get_available_players(LEAGUE_ID, position="QB", limit=25)
     ids = [p["player_id"] for p in result["players"]]
-    client.get_active_players.assert_not_called()
     assert rostered_qb not in ids
     assert "19" not in ids
-    # every returned player is from the active QB fixture set
-    assert set(ids) <= set(active)
+    # Reviewer nit: the fixture set now includes one live-recorded INACTIVE
+    # QB (1907, Johnny Manziel, active=false) alongside the active QBs —
+    # the in-memory active filter must exclude it from every result.
+    assert "1907" in active and active["1907"].active is False
+    assert "1907" not in ids
+    # every returned player is an ACTIVE QB from the fixture set
+    assert all(active[pid].active and active[pid].position == "QB" for pid in ids)
     # trending-add ranking: any player with trend adds sorts above 0-add players
     counts = [p["trend_adds_24h"] for p in result["players"]]
     assert counts == sorted(counts, reverse=True)
-    assert result["total_available"] == len(active) - len(
-        set(active) & {rostered_qb, "19"}
+    # total excludes the inactive row AND the rostered actives
+    active_qb_ids = {pid for pid, p in active.items() if p.active}
+    assert result["total_available"] == len(active_qb_ids) - len(
+        active_qb_ids & {rostered_qb, "19"}
     )
     # limit respected
     limited = await tools.get_available_players(LEAGUE_ID, position="QB", limit=2)
@@ -740,6 +929,12 @@ async def test_get_available_players_excludes_rostered_ranks_by_trending():
     # bad limit rejected
     bad = await tools.get_available_players(LEAGUE_ID, limit=0)
     assert "error" in bad
+
+    # get_active_players was removed from the real client as dead code
+    # (available-players filters get_players in memory instead).
+    from sleeper_mcp_server.sleeper_client import SleeperClient
+
+    assert not hasattr(SleeperClient, "get_active_players")
 
 
 # ---------------------------------------------------------------------------
@@ -765,22 +960,4 @@ async def test_client_endpoint_paths(method, path_args, expected):
     args, kwargs = client._make_request.await_args
     assert args[0] == "GET"
     assert args[1] == expected
-    await client.close()
-
-
-@pytest.mark.asyncio
-async def test_get_active_players_uses_documented_filters():
-    from sleeper_mcp_server.sleeper_client import SleeperClient
-
-    client = SleeperClient()
-    client._make_request = AsyncMock(
-        return_value={"421": {"player_id": "421", "full_name": "Matthew Stafford",
-                             "position": "QB", "team": "LAR", "active": True}}
-    )
-    players = await client.get_active_players("nfl", position="qb")
-    args, kwargs = client._make_request.await_args
-    assert args[0] == "GET"
-    assert args[1] == "/players/nfl"
-    assert kwargs["params"] == {"active": "true", "position": "QB"}
-    assert players["421"].full_name == "Matthew Stafford"
     await client.close()

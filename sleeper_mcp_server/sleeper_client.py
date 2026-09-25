@@ -442,36 +442,6 @@ class SleeperClient:
         data = await self._make_request("GET", f"/draft/{draft_id}/traded_picks")
         return data or []
 
-    async def get_active_players(
-        self, sport: str = "nfl", position: Optional[str] = None
-    ) -> Dict[str, Player]:
-        """
-        Get active players using documented /players/<sport> filters.
-
-        Rows that fail Player validation (e.g. the live catalog's occasional
-        position:null entries) are dropped with a warning, matching
-        get_players behavior.
-
-        Args:
-            sport: Sport type (default: "nfl")
-            position: Optional position filter (e.g. "QB")
-
-        Returns:
-            Dictionary mapping player IDs to Player models
-        """
-        params: Dict[str, Any] = {"active": "true"}
-        if position:
-            params["position"] = position.upper()
-        data = await self._make_request("GET", f"/players/{sport}", params=params)
-        players: Dict[str, Player] = {}
-        for player_id, player_data in (data or {}).items():
-            try:
-                players[player_id] = Player.model_validate(player_data)
-            except ValidationError as e:
-                logger.warning(f"Failed to validate active player {player_id}: {e}")
-                continue
-        return players
-
     async def get_nfl_state(self, sport: str = "nfl") -> NflState:
         """Get current season/week state for a sport (cached ~1h)."""
         now = time.time()
