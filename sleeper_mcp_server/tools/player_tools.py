@@ -7,10 +7,10 @@ and trending data from the Sleeper Fantasy Football API.
 
 import asyncio
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 from ..sleeper_client import SleeperClient, SleeperAPIError
-from ..models import Player, TrendingPlayer, PlayerStats, ErrorResponse
+from ..models import Player
 from ..cache import (
     CacheManager,
     PLAYER_TTL,
@@ -270,7 +270,7 @@ class PlayerTools:
             all_players = await self.client.get_players("nfl")
 
             projections = []
-            for row in rows[:limit]:
+            for row in rows:
                 player_id = row.get("player_id")
                 info = all_players.get(player_id)
                 stats = row.get("stats") or {}
@@ -294,6 +294,9 @@ class PlayerTools:
                     p["player_name"],
                 )
             )
+            # Truncate AFTER sorting so the result is the top N by points,
+            # not the first N rows in whatever order the API returned.
+            projections = projections[:limit]
 
             result = {
                 "season": season,
@@ -328,7 +331,12 @@ class PlayerTools:
         position: Optional[str] = None,
         limit: int = 25,
     ) -> dict:
-        """Active players undrafted/rosterless in a league, ranked by trending adds."""
+        """Active players undrafted/rosterless in a league, ranked by trending adds.
+
+        Uses the client's 24h-cached full player catalog (``get_players``) and
+        filters it in memory for active/position, instead of re-downloading the
+        active-player map on every call.
+        """
         try:
             if limit < 1 or limit > 100:
                 return {
@@ -340,13 +348,13 @@ class PlayerTools:
             if cached is not None:
                 return cached
 
-            active, rosters, trending = await asyncio.gather(
-                self.client.get_active_players("nfl", position=position),
+            players, rosters, trending = await asyncio.gather(
+                self.client.get_players("nfl"),
                 self.client.get_league_rosters(league_id),
                 self.client.get_trending_players("nfl", "add", limit=100),
                 return_exceptions=True,
             )
-            if isinstance(active, Exception) or not active:
+            if isinstance(players, Exception) or not players:
                 return {
                     "error": "No active players could be retrieved",
                     "suggestions": ["Try again in a few moments"],
@@ -355,6 +363,16 @@ class PlayerTools:
                 rosters = []
             if isinstance(trending, Exception):
                 trending = []
+
+            # In-memory filter over the cached catalog: active players only,
+            # optionally narrowed to one position.
+            pos_upper = position.upper() if position else None
+            active: Dict[str, Player] = {
+                pid: p
+                for pid, p in players.items()
+                if p.active
+                and (pos_upper is None or p.position == pos_upper)
+            }
 
             rostered: set = set()
             for roster in rosters:

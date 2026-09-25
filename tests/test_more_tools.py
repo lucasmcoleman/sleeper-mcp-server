@@ -163,6 +163,88 @@ async def test_get_transactions_ttl_uses_nfl_state():
 
 
 # ---------------------------------------------------------------------------
+# 1b. get_transactions: traded draft picks + FAAB transfers (blocker 5)
+# ---------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_get_transactions_parses_draft_picks_and_faab():
+    """Real payloads have a 'draft_picks' array (no 'trades' key) and
+    waiver_budget {sender, receiver, amount}; both must be parsed and
+    resolved to team names."""
+    txns = load("transactions_trade_draftpicks_faab.json")
+
+    client = MagicMock()
+    client.get_league_transactions = AsyncMock(return_value=txns)
+    client.get_league_rosters = AsyncMock(return_value=roster_models())
+    client.get_league_users = AsyncMock(return_value=make_users())
+    client.get_players = AsyncMock(return_value=player_map_fixture())
+    client.get_nfl_state = AsyncMock(
+        return_value=MagicMock(season_type="regular", week=1)
+    )
+    tools = TransactionTools(client, fresh_cache())
+
+    result = await tools.get_transactions(LEAGUE_ID, 3, type="trade")
+    assert result["count"] == 2
+    first = result["transactions"][0]
+    # draft pick legs resolved with season/round and team names
+    legs = first["traded_draft_picks"]
+    assert len(legs) == 2
+    leg = next(l for l in legs if l["round"] == 5)
+    assert leg["season"] == "2019"
+    assert leg["original_owner_roster_id"] == 1
+    assert leg["original_owner_team"] == "King James"  # roster 1's team
+    assert leg["previous_owner_roster_id"] == 1
+    assert leg["new_owner_roster_id"] == 2
+    assert leg["new_owner_team"] == "Giant Dolphins"   # roster 2's team
+    # FAAB transfer resolved to team names on both sides
+    wb = first["waiver_budget_changes"]
+    assert len(wb) == 1
+    assert wb[0]["sender_roster_id"] == 2
+    assert wb[0]["sender_team"] == "Giant Dolphins"
+    assert wb[0]["receiver_roster_id"] == 3
+    assert wb[0]["receiver_team"] == "Dynasty Hours"
+    assert wb[0]["amount"] == 55
+    # second txn: no FAAB transfer key, has pick with last-hop semantics
+    second = result["transactions"][1]
+    assert "waiver_budget_changes" not in second
+    pick = second["traded_draft_picks"][0]
+    assert pick["original_owner_roster_id"] == 2
+    assert pick["previous_owner_roster_id"] == 3
+    assert pick["new_owner_roster_id"] == 5
+    assert pick["new_owner_team"] == "Pain Train"  # roster 5's team
+
+
+# ---------------------------------------------------------------------------
+# 1c. get_transactions: API failures surface as errors, never cached (fix 6)
+# ---------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_get_transactions_error_is_not_cached():
+    from sleeper_mcp_server.sleeper_client import RateLimitError
+
+    client = MagicMock()
+    client.get_league_transactions = AsyncMock(
+        side_effect=RateLimitError("429", status_code=429, retry_after=30)
+    )
+    client.get_league_rosters = AsyncMock(return_value=[])
+    client.get_league_users = AsyncMock(return_value=[])
+    client.get_players = AsyncMock(return_value={})
+    client.get_nfl_state = AsyncMock(
+        return_value=MagicMock(season_type="regular", week=1)
+    )
+    cache = fresh_cache()
+    tools = TransactionTools(client, cache)
+
+    result = await tools.get_transactions(LEAGUE_ID, 4)
+    assert "error" in result
+    assert result.get("retry_after") == 30
+    # the failed result must NOT be cached
+    cache.set.assert_not_called()
+    # and it must not masquerade as an empty week
+    assert "transactions" not in result
+
+
+# ---------------------------------------------------------------------------
 # 2. get_traded_picks
 # ---------------------------------------------------------------------------
 
@@ -179,12 +261,54 @@ async def test_get_traded_picks_shows_owners_and_teams():
     pick = result["traded_picks"][0]
     assert pick["season"] == "2018"
     assert pick["round"] == 6
-    # pick of roster 2 now owned by roster 3's owner etc. — display names populated
-    assert pick["current_owner_team"].startswith(("Team", "User")) or pick["current_owner_team"]
-    assert pick["original_owner_team"] is not None
+    # Fixture pick: roster 2's pick now owned by roster 3.
+    # Fix 4: original_owner = roster_id (2), current = owner_id (3),
+    # previous = previous_owner_id (2) — NOT previous-as-original.
+    assert pick["roster_id"] == 2
+    assert pick["original_owner"] == 2
+    assert pick["original_owner_team"] == "Giant Dolphins"  # roster 2's team
+    assert pick["current_owner"] == 3
+    assert pick["current_owner_team"] == "Dynasty Hours"  # roster 3's team
+    assert pick["previous_owner"] == 2
+    assert pick["previous_owner_team"] == "Giant Dolphins"
     # traded_via metadata absent in real 2018 payload -> reported as such
     assert pick["traded_via"] is None
     assert pick["part_of_trade"] is False
+
+
+@pytest.mark.asyncio
+async def test_get_traded_picks_multi_hop_original_vs_last_hop():
+    """Synthetic 2->3->5 chain: original must be 2, not the last hop (3)."""
+    picks = [
+        {
+            "season": "2019",
+            "round": 4,
+            "roster_id": 2,       # original owner
+            "previous_owner_id": 3,  # last hop only (was held by 3)
+            "owner_id": 5,       # current holder
+        }
+    ]
+    client = MagicMock()
+    client.get_traded_picks = AsyncMock(return_value=picks)
+    client.get_league_rosters = AsyncMock(return_value=roster_models())
+    client.get_league_users = AsyncMock(return_value=make_users())
+    tools = TransactionTools(client, fresh_cache())
+
+    result = await tools.get_traded_picks(LEAGUE_ID)
+    pick = result["traded_picks"][0]
+    assert pick["original_owner"] == 2
+    assert pick["original_owner_team"] == "Giant Dolphins"  # roster 2's team
+    assert pick["previous_owner"] == 3
+    assert pick["previous_owner_team"] == "Dynasty Hours"  # roster 3's team
+    assert pick["current_owner"] == 5
+    assert pick["current_owner_team"] == "Pain Train"  # roster 5's team
+    # Fallbacks resolve via 'Team <roster_id>', never 'User <roster_id>'
+    # (a roster id is not a user id).
+    assert not any(
+        str(v).startswith("User ")
+        for v in pick.values()
+        if isinstance(v, str)
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -317,6 +441,25 @@ async def test_get_projections_season_scope_and_default_season():
     assert "error" in empty
 
 
+@pytest.mark.asyncio
+async def test_get_projections_sorts_before_truncating_top_n():
+    """Fix 7: truncation happens AFTER sorting so limit=N returns the top N
+    by points, not the first N rows in API order."""
+    rows = load("projections_week.json")  # fixture order: 0.34, None, 6.87 pts
+    client = MagicMock()
+    client.get_projections = AsyncMock(return_value=rows)
+    client.get_players = AsyncMock(return_value=player_map_fixture())
+    tools = PlayerTools(client, fresh_cache())
+
+    result = await tools.get_projections(week=3, season="2026", limit=1)
+    assert result["count"] == 1
+    # Highest scorer in the fixture is player 11370 (6.87 pts_ppr), which
+    # is the LAST row in fixture order — proving sort-then-truncate.
+    top = result["projections"][0]
+    assert top["player_id"] == "11370"
+    assert top["pts_ppr"] == 6.87
+
+
 # ---------------------------------------------------------------------------
 # 6. get_user_drafts
 # ---------------------------------------------------------------------------
@@ -375,6 +518,12 @@ async def test_get_league_history_follows_chain_two_seasons():
         raw = leagues.get(lid)
         return League.model_validate(raw) if raw else None
 
+    winners = [BracketEntry.model_validate(e) for e in load("winners_bracket.json")]
+
+    async def fake_bracket(lid):
+        # 2018 league has a completed playoff bracket; 2017 does not.
+        return winners if lid == LEAGUE_ID else []
+
     client = MagicMock()
     client.get_league = AsyncMock(side_effect=fake_get_league)
     client.get_league_rosters = AsyncMock(
@@ -383,27 +532,125 @@ async def test_get_league_history_follows_chain_two_seasons():
         )
     )
     client.get_league_users = AsyncMock(
-        side_effect=lambda lid: [
-            User.model_validate(u)
-            for u in load("history_users.json")[
-                "2018" if lid == LEAGUE_ID else "2017"]
-        ]
+        side_effect=lambda lid: make_users()
     )
+    client.get_winners_bracket = AsyncMock(side_effect=fake_bracket)
     tools = TransactionTools(client, fresh_cache())
 
     result = await tools.get_league_history(LEAGUE_ID)
     assert result["seasons_covered"] == 2
     s2018 = result["seasons"][0]
     assert s2018["season"] == "2018"
-    # champion = best W-L from roster settings (2018 fixture: roster 6 at 11-2)
-    assert s2018["champion"]["roster_id"] == 6
-    assert s2018["champion"]["wins"] == 11
+
+    # Fix 2: standings carry REAL team names, not 'Team N' placeholders.
+    teams = {e["roster_id"]: e["team"] for e in s2018["standings"]}
+    assert teams[6] == "Hoosier Door"       # roster 6, 11-2 regular season
+    assert teams[4] == "KayleeH"           # playoff winner
+    assert all(not t.startswith("Team ") for t in teams.values())
+
+    # Fix 3: champion = playoff winner (winners bracket p=1 match winner),
+    # NOT the best regular-season record. Fixture bracket final (m=6, p=1)
+    # was won by roster 4; roster 6 had the best record but LOST the final.
+    assert s2018["champion"]["roster_id"] == 4
+    assert s2018["champion"]["team"] == "KayleeH"
+    assert s2018["champion_source"] == "playoff_bracket"
     assert len(s2018["standings"]) == 12
-    # second season is 2017 (chain followed), its champ has 9 wins (roster 1)
+
+    # second season is 2017 (chain followed), its champ comes from
+    # league.metadata.latest_league_winner_roster_id (roster 1, 9 wins)
     s2017 = result["seasons"][1]
     assert s2017["season"] == "2017"
     assert s2017["champion"]["roster_id"] == 1
     assert s2017["champion"]["wins"] == 9
+    assert s2017["champion_source"] == "league_metadata"
+
+
+@pytest.mark.asyncio
+async def test_get_league_history_champion_falls_back_to_best_record_labelled():
+    """No bracket and no metadata winner -> best record, explicitly labelled."""
+    from sleeper_mcp_server.models import League
+
+    lg = League.model_validate(
+        {
+            "league_id": "NBr",
+            "name": "No Playoff Data League",
+            "season": "2019",
+            "status": "complete",
+            "settings": {"num_teams": 2, "playoff_teams": 2},
+            "roster_positions": ["QB"],
+            "total_rosters": 2,
+            "previous_league_id": None,
+        }
+    )
+    from sleeper_mcp_server.models import Roster
+
+    rosters = [
+        Roster.model_validate(
+            {
+                "roster_id": 1,
+                "owner_id": "189140835533586432",
+                "league_id": "NBr",
+                "settings": {"wins": 7, "losses": 6},
+            }
+        ),
+        Roster.model_validate(
+            {
+                "roster_id": 6,
+                "owner_id": "313952381563858944",
+                "league_id": "NBr",
+                "settings": {"wins": 11, "losses": 2},
+            }
+        ),
+    ]
+    client = MagicMock()
+    client.get_league = AsyncMock(return_value=lg)
+    client.get_league_rosters = AsyncMock(return_value=rosters)
+    client.get_league_users = AsyncMock(return_value=make_users())
+    client.get_winners_bracket = AsyncMock(return_value=[])
+    tools = TransactionTools(client, fresh_cache())
+
+    result = await tools.get_league_history("NBr")
+    champ = result["seasons"][0]["champion"]
+    assert champ["roster_id"] == 6  # best record
+    assert "best_regular_season_record" in result["seasons"][0]["champion_source"]
+
+
+@pytest.mark.asyncio
+async def test_get_league_history_stops_gracefully_on_mid_chain_404():
+    """A 404 at hop 2 returns season 1 instead of erroring the whole call."""
+    from sleeper_mcp_server.models import League
+    from sleeper_mcp_server.sleeper_client import SleeperAPIError
+
+    lg = League.model_validate(
+        {
+            "league_id": "GOOD",
+            "name": "Good League",
+            "season": "2020",
+            "status": "complete",
+            "settings": {"num_teams": 2, "playoff_teams": 2},
+            "roster_positions": ["QB"],
+            "total_rosters": 2,
+            "previous_league_id": "DEAD",
+        }
+    )
+
+    async def rosters_for(lid):
+        if lid == "DEAD":
+            raise SleeperAPIError("not found", status_code=404)
+        return []
+
+    client = MagicMock()
+    client.get_league = AsyncMock(side_effect=lambda lid: lg if lid == "GOOD" else None)
+    client.get_league_rosters = AsyncMock(side_effect=rosters_for)
+    client.get_league_users = AsyncMock(return_value=[])
+    client.get_winners_bracket = AsyncMock(return_value=[])
+    tools = TransactionTools(client, fresh_cache())
+
+    result = await tools.get_league_history("GOOD")
+    assert "error" not in result
+    assert result["seasons_covered"] == 1
+    assert result["seasons"][0]["league_id"] == "GOOD"
+    assert result["chain_stopped_at"] == "DEAD"
 
 
 @pytest.mark.asyncio
@@ -463,13 +710,19 @@ async def test_get_available_players_excludes_rostered_ranks_by_trending():
     ]
 
     client = MagicMock()
-    client.get_active_players = AsyncMock(return_value=active)
+    # Fix 1: available-players now filters the client's cached full player
+    # map (get_players) in memory; get_active_players must NOT be called.
+    client.get_players = AsyncMock(return_value=active)
+    client.get_active_players = AsyncMock(
+        side_effect=AssertionError("must not re-download the active map")
+    )
     client.get_league_rosters = AsyncMock(return_value=rosters)
     client.get_trending_players = AsyncMock(return_value=trending)
     tools = PlayerTools(client, fresh_cache())
 
     result = await tools.get_available_players(LEAGUE_ID, position="QB", limit=25)
     ids = [p["player_id"] for p in result["players"]]
+    client.get_active_players.assert_not_called()
     assert rostered_qb not in ids
     assert "19" not in ids
     # every returned player is from the active QB fixture set

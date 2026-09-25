@@ -76,6 +76,10 @@ class League(BaseModel):
         None, description="League ID of the prior season's league (season chaining)"
     )
     avatar: Optional[str] = Field(None, description="League avatar URL")
+    metadata: Optional[Dict[str, Any]] = Field(
+        default_factory=dict,
+        description="League metadata (e.g. latest_league_winner_roster_id, trophies)",
+    )
     
     @field_validator('roster_positions')
     @classmethod
@@ -113,6 +117,9 @@ class Player(BaseModel):
     position: str = Field(..., description="Player position")
     team: Optional[str] = Field(None, description="NFL team abbreviation")
     status: Optional[PlayerStatus] = Field(None, description="Player status")
+    active: Optional[bool] = Field(
+        None, description="Whether the player is active (league-eligible)"
+    )
     injury_status: Optional[str] = Field(None, description="Injury status")
     height: Optional[str] = Field(None, description="Player height")
     weight: Optional[str] = Field(None, description="Player weight")

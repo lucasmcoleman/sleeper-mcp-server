@@ -17,22 +17,16 @@ from ..cache import (
     MATCHUP_FINAL_TTL,
     MATCHUP_LIVE_TTL,
 )
-from ..models import BracketEntry, Player, TrendingPlayer
+from ..models import BracketEntry, Player
 from ..nfl_state import resolve_default_season
 from ..sleeper_client import SleeperAPIError, SleeperClient
 from .league_tools import build_team_display_map
 
 logger = logging.getLogger(__name__)
 
-# /projections on api.sleeper.com is undocumented by Sleeper; cache it
-# short so a format change doesn't pin bad data for long.
-PROJECTION_TTL = 1200  # 20 minutes
-
 # Playoff brackets: finished brackets are static and an active bracket only
 # updates once a week at most — 1h is plenty either way.
 BRACKET_TTL = 3600
-
-AVAILABLE_PLAYERS_TTL = 900  # ~15 min; rosters change on waivers daily
 
 TRADED_PICKS_TTL = 3600  # pick ownership moves with trades, not minute to minute
 
@@ -98,8 +92,10 @@ class TransactionTools:
                 self.client.get_players("nfl"),
                 return_exceptions=True,
             )
+            # A failed transactions fetch (429/500/etc.) must surface as an
+            # error, not silently become '0 transactions' cached for the TTL.
             if isinstance(txns, Exception):
-                txns = []
+                raise txns
             if isinstance(all_players, Exception) or not all_players:
                 all_players = {}
 
@@ -128,8 +124,6 @@ class TransactionTools:
                 waiver_bid = settings.get("waiver_bid")
                 if waiver_bid is not None:
                     entry["faab_bid"] = waiver_bid
-                if txn.get("waiver_budget"):
-                    entry["waiver_budget_changes"] = txn["waiver_budget"]
 
                 adds = txn.get("adds") or {}
                 drops = txn.get("drops") or {}
@@ -152,20 +146,56 @@ class TransactionTools:
                     for pid, rid in drops.items()
                 ]
 
-                # Trades: newer payloads carry explicit 'trades' legs with
-                # picks/players; older ones only add/drop maps (handled above).
-                legs = txn.get("trades") or []
-                if legs:
-                    entry["trade_legs"] = [
+                # Traded draft picks: real transaction payloads carry a
+                # 'draft_picks' array (docs: roster_id = ORIGINAL owner,
+                # previous_owner_id = previous holder, owner_id = new holder).
+                # The old code read a 'trades' key that no payload has.
+                draft_picks = txn.get("draft_picks") or []
+                if draft_picks:
+                    entry["traded_draft_picks"] = [
                         {
-                            "sent_players": leg.get("players_sent") or [],
-                            "received_players": leg.get("players_received") or [],
-                            "sent_picks": leg.get("picks_sent") or [],
-                            "received_picks": leg.get("picks_received") or [],
-                            "sender_roster_id": leg.get("sender"),
-                            "receiver_roster_id": leg.get("receiver"),
+                            "season": p.get("season"),
+                            "round": p.get("round"),
+                            "original_owner_roster_id": p.get("roster_id"),
+                            "original_owner_team": team_map.get(
+                                p.get("roster_id"),
+                                f"Team {p.get('roster_id')}",
+                            ),
+                            "previous_owner_roster_id": p.get("previous_owner_id"),
+                            "previous_owner_team": team_map.get(
+                                p.get("previous_owner_id"),
+                                f"Team {p.get('previous_owner_id')}",
+                            )
+                            if p.get("previous_owner_id") is not None
+                            else None,
+                            "new_owner_roster_id": p.get("owner_id"),
+                            "new_owner_team": team_map.get(
+                                p.get("owner_id"),
+                                f"Team {p.get('owner_id')}",
+                            )
+                            if p.get("owner_id") is not None
+                            else None,
                         }
-                        for leg in legs
+                        for p in draft_picks
+                    ]
+
+                # FAAB budget transfers: {sender, receiver, amount} in
+                # roster ids; resolve both sides to team names.
+                wb_transfers = txn.get("waiver_budget") or []
+                if wb_transfers:
+                    entry["waiver_budget_changes"] = [
+                        {
+                            "sender_roster_id": t.get("sender"),
+                            "sender_team": team_map.get(
+                                t.get("sender"), f"Team {t.get('sender')}"
+                            ),
+                            "receiver_roster_id": t.get("receiver"),
+                            "receiver_team": team_map.get(
+                                t.get("receiver"), f"Team {t.get('receiver')}"
+                            ),
+                            "amount": t.get("amount"),
+                        }
+                        for t in wb_transfers
                     ]
 
                 transactions.append(entry)
@@ -227,21 +257,34 @@ class TransactionTools:
 
             formatted = []
             for pick in picks:
+                # Per Sleeper docs: roster_id = the pick's ORIGINAL owner,
+                # owner_id = current holder, previous_owner_id = last hop
+                # only. The old code reported previous_owner_id as the
+                # original owner, so a 2->3->5 pick reported 3 as original.
+                orig_roster_id = pick.get("roster_id")
                 owner_id = pick.get("owner_id")
                 prev_owner_id = pick.get("previous_owner_id")
                 formatted.append(
                     {
                         "season": pick.get("season"),
                         "round": pick.get("round"),
-                        "roster_id": pick.get("roster_id"),
-                        "current_owner": pick.get("owner_id"),
-                        "current_owner_team": team_map.get(
-                            owner_id, f"User {owner_id}"
+                        "roster_id": orig_roster_id,
+                        "current_owner": owner_id,
+                        "current_owner_team": (
+                            team_map.get(owner_id, f"Team {owner_id}")
+                            if owner_id is not None
+                            else None
                         ),
-                        "original_owner": prev_owner_id,
+                        "original_owner": orig_roster_id,
                         "original_owner_team": (
-                            team_map.get(prev_owner_id, f"User {prev_owner_id}")
-                            if prev_owner_id
+                            team_map.get(orig_roster_id, f"Team {orig_roster_id}")
+                            if orig_roster_id is not None
+                            else None
+                        ),
+                        "previous_owner": prev_owner_id,
+                        "previous_owner_team": (
+                            team_map.get(prev_owner_id, f"Team {prev_owner_id}")
+                            if prev_owner_id is not None
                             else None
                         ),
                         # 'traded_via' metadata (transaction linkage) is not
@@ -532,13 +575,24 @@ class TransactionTools:
             seen: set = set()
             current_id: Optional[str] = league_id
             hops = 0
+            stopped_at: Optional[str] = None
             while current_id and current_id not in seen and hops < 10:
                 seen.add(current_id)
-                league = await self.client.get_league(current_id)
+                # A 404 mid-chain (deleted league, broken previous_league_id)
+                # stops the walk gracefully; return what was collected rather
+                # than aborting the whole history.
+                try:
+                    league = await self.client.get_league(current_id)
+                    rosters = await self.client.get_league_rosters(current_id)
+                    users = await self.client.get_league_users(current_id)
+                except SleeperAPIError as e:
+                    logger.warning(
+                        f"League history chain stopped at {current_id}: {e}"
+                    )
+                    stopped_at = current_id
+                    break
                 if league is None:
                     break
-                rosters = await self.client.get_league_rosters(current_id)
-                users = await self.client.get_league_users(current_id)
                 team_map = build_team_display_map(rosters, users)
 
                 standings = []
@@ -547,8 +601,10 @@ class TransactionTools:
                     standings.append(
                         {
                             "roster_id": roster.roster_id,
+                            # team_map is keyed by roster_id (see
+                            # build_team_display_map), not owner_id.
                             "team": team_map.get(
-                                roster.owner_id, f"Team {roster.roster_id}"
+                                roster.roster_id, f"Team {roster.roster_id}"
                             ),
                             "wins": s.get("wins", 0),
                             "losses": s.get("losses", 0),
@@ -563,7 +619,45 @@ class TransactionTools:
                         -float(x["fpts"] or 0),
                     )
                 )
-                champion = standings[0] if standings else None
+
+                # Champion = the playoff winner, not the best regular-season
+                # record: the winners-bracket p=1 match's winner first, then
+                # league.metadata.latest_league_winner_roster_id, and only
+                # then the best-record team (explicitly labelled as such).
+                try:
+                    bracket = await self.client.get_winners_bracket(current_id)
+                except Exception:
+                    bracket = []
+                final_match = next(
+                    (e for e in (bracket or []) if e.p == 1 and e.w), None
+                )
+                meta = league.metadata or {}
+                meta_winner = meta.get("latest_league_winner_roster_id")
+                if final_match is not None:
+                    champ_roster_id = final_match.w
+                    champion_source = "playoff_bracket"
+                elif meta_winner is not None:
+                    champ_roster_id = int(meta_winner)
+                    champion_source = "league_metadata"
+                elif standings:
+                    champ_roster_id = standings[0]["roster_id"]
+                    champion_source = "best_regular_season_record (no playoff data)"
+                else:
+                    champ_roster_id = None
+                    champion_source = None
+                champion = next(
+                    (s for s in standings if s["roster_id"] == champ_roster_id),
+                    (
+                        {
+                            "roster_id": champ_roster_id,
+                            "team": team_map.get(
+                                champ_roster_id, f"Team {champ_roster_id}"
+                            ),
+                        }
+                        if champ_roster_id is not None
+                        else None
+                    ),
+                )
 
                 seasons.append(
                     {
@@ -572,17 +666,28 @@ class TransactionTools:
                         "season": league.season,
                         "status": league.status.value,
                         "champion": champion,
+                        "champion_source": champion_source,
                         "standings": standings,
                     }
                 )
                 current_id = league.previous_league_id
                 hops += 1
 
+            if not seasons:
+                return {
+                    "error": (
+                        f"No league history could be retrieved from {league_id}"
+                    ),
+                    "stopped_at": stopped_at,
+                }
+
             result = {
                 "starting_league_id": league_id,
                 "seasons_covered": len(seasons),
                 "seasons": seasons,
             }
+            if stopped_at:
+                result["chain_stopped_at"] = stopped_at
             self.cache.set(cache_key, result, LEAGUE_SETTINGS_TTL)
             logger.info(f"Retrieved league history: {len(seasons)} seasons from {league_id}")
             return result
