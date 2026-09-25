@@ -389,6 +389,89 @@ class SleeperClient:
 
         return rosters
 
+    async def get_league_transactions(self, league_id: str, week: int) -> List[Dict[str, Any]]:
+        """
+        Get all transactions for a specific week of a league.
+
+        Args:
+            league_id: League ID
+            week: Week number
+
+        Returns:
+            List of raw transaction dictionaries (trades, waivers, free agents)
+        """
+        data = await self._make_request("GET", f"/league/{league_id}/transactions/{week}")
+        return data or []
+
+    async def get_traded_picks(self, league_id: str) -> List[Dict[str, Any]]:
+        """
+        Get draft picks in a league that have changed hands.
+
+        Args:
+            league_id: League ID
+
+        Returns:
+            List of traded pick dictionaries
+        """
+        data = await self._make_request("GET", f"/league/{league_id}/traded_picks")
+        return data or []
+
+    async def get_league_drafts(self, league_id: str) -> List[Dict[str, Any]]:
+        """
+        Get all drafts (including rookie drafts) for a league.
+
+        Args:
+            league_id: League ID
+
+        Returns:
+            List of draft data dictionaries
+        """
+        data = await self._make_request("GET", f"/league/{league_id}/drafts")
+        return data or []
+
+    async def get_draft_traded_picks(self, draft_id: str) -> List[Dict[str, Any]]:
+        """
+        Get traded picks for a specific draft.
+
+        Args:
+            draft_id: Draft ID
+
+        Returns:
+            List of traded pick dictionaries
+        """
+        data = await self._make_request("GET", f"/draft/{draft_id}/traded_picks")
+        return data or []
+
+    async def get_active_players(
+        self, sport: str = "nfl", position: Optional[str] = None
+    ) -> Dict[str, Player]:
+        """
+        Get active players using documented /players/<sport> filters.
+
+        Rows that fail Player validation (e.g. the live catalog's occasional
+        position:null entries) are dropped with a warning, matching
+        get_players behavior.
+
+        Args:
+            sport: Sport type (default: "nfl")
+            position: Optional position filter (e.g. "QB")
+
+        Returns:
+            Dictionary mapping player IDs to Player models
+        """
+        params: Dict[str, Any] = {"active": "true"}
+        if position:
+            params["position"] = position.upper()
+        data = await self._make_request("GET", f"/players/{sport}", params=params)
+        players: Dict[str, Player] = {}
+        for player_id, player_data in (data or {}).items():
+            try:
+                players[player_id] = Player.model_validate(player_data)
+            except ValidationError as e:
+                logger.warning(f"Failed to validate active player {player_id}: {e}")
+                continue
+        return players
+
     async def get_nfl_state(self, sport: str = "nfl") -> NflState:
         """Get current season/week state for a sport (cached ~1h)."""
         now = time.time()

@@ -33,6 +33,35 @@ def _owner_info(user_map: dict, owner_id: Optional[str]) -> dict:
     })
 
 
+def build_team_display_map(rosters: List[Roster], users: List[User]) -> dict:
+    """Map roster_id -> human-readable team name.
+
+    Prefers the owner's custom team name (user metadata ``team_name``),
+    falls back to display name, then ``User <id>`` / ``Team <id>`` for
+    unknown owners and unclaimed teams.
+    """
+    user_map = {
+        user.user_id: {
+            "username": user.username,
+            "display_name": user.display_name,
+            "team_name": (user.metadata or {}).get("team_name"),
+        }
+        for user in (users or [])
+    }
+    team_map: dict = {}
+    for roster in rosters or []:
+        if roster.owner_id:
+            info = user_map.get(roster.owner_id, {})
+            team_map[roster.roster_id] = (
+                info.get("team_name")
+                or info.get("display_name")
+                or f"User {roster.owner_id}"
+            )
+        else:
+            team_map[roster.roster_id] = f"Team {roster.roster_id}"
+    return team_map
+
+
 class LeagueTools:
     """Collection of MCP tools for league management functionality."""
     

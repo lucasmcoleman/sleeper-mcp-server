@@ -5,14 +5,28 @@ This module provides MCP tools for querying player information, statistics,
 and trending data from the Sleeper Fantasy Football API.
 """
 
+import asyncio
 import logging
 from typing import Any, Dict, List, Optional
 
 from ..sleeper_client import SleeperClient, SleeperAPIError
 from ..models import Player, TrendingPlayer, PlayerStats, ErrorResponse
-from ..cache import CacheManager, PLAYER_TTL, TRENDING_TTL
+from ..cache import (
+    CacheManager,
+    PLAYER_TTL,
+    TRENDING_TTL,
+)
+from ..nfl_state import resolve_default_season
 
 logger = logging.getLogger(__name__)
+
+# Sleeper does not document the /projections endpoint on api.sleeper.com;
+# it can change without notice, so cache it briefly.
+PROJECTION_TTL = 1200  # 20 minutes
+
+# Available-player rankings combine the league roster set with trending
+# adds; both move daily, so a short cache keeps it fresh without hammering.
+AVAILABLE_PLAYERS_TTL = 900  # ~15 minutes
 
 
 class PlayerTools:
@@ -210,3 +224,188 @@ class PlayerTools:
             logger.error(f"API error getting player stats: {e}")
             return {"error": f"Failed to retrieve player stats: {e}",
                     "retry_after": getattr(e, "retry_after", None)}
+
+    async def get_projections(
+        self,
+        week: Optional[int] = None,
+        season: Optional[str] = None,
+        season_type: str = "regular",
+        limit: int = 50,
+    ) -> dict:
+        """Player projections for a week or a full season.
+
+        NOTE: The /projections endpoint is UNDOCUMENTED by Sleeper and may
+        change or disappear without notice.
+        """
+        try:
+            if week is None and season is None:
+                return {
+                    "error": "Provide week, season, or both",
+                    "suggestions": [
+                        "week=N for week-scoped projections",
+                        "season=YYYY for full-season projections"
+                    ],
+                }
+            if season is None:
+                state = await self.client.get_nfl_state()
+                season = resolve_default_season(state)
+
+            cache_key = f"projections:{season}:{week or 'season'}:{season_type}"
+            cached = self.cache.get(cache_key)
+            if cached is not None:
+                return cached
+
+            positions = ["QB", "RB", "WR", "TE", "K", "DEF"]
+            if week is not None:
+                rows = await self.client.get_projections(
+                    season, week=week, season_type=season_type
+                )
+                scope = f"week {week}"
+            else:
+                rows = await self.client.get_season_projections(
+                    season, positions, season_type=season_type
+                )
+                scope = "season"
+
+            all_players = await self.client.get_players("nfl")
+
+            projections = []
+            for row in rows[:limit]:
+                player_id = row.get("player_id")
+                info = all_players.get(player_id)
+                stats = row.get("stats") or {}
+                projections.append(
+                    {
+                        "player_id": player_id,
+                        "player_name": info.full_name if info else f"Player {player_id}",
+                        "position": info.position if info else row.get("category"),
+                        "team": info.team if info else None,
+                        "pts_ppr": stats.get("pts_ppr"),
+                        "pts_half_ppr": stats.get("pts_half_ppr"),
+                        "pts_std": stats.get("pts_std"),
+                        "adp": stats.get("adp_dd_ppr")
+                        or stats.get("adp_std")
+                        or stats.get("pos_adp_dd_ppr"),
+                    }
+                )
+            projections.sort(
+                key=lambda p: (
+                    -float(p["pts_ppr"] or 0),
+                    p["player_name"],
+                )
+            )
+
+            result = {
+                "season": season,
+                "week": week,
+                "scope": scope,
+                "season_type": season_type,
+                "count": len(projections),
+                "projections": projections,
+                "warning": (
+                    "Sleeper's /projections endpoint is undocumented and "
+                    "may change without notice."
+                ),
+            }
+            self.cache.set(cache_key, result, PROJECTION_TTL)
+            logger.info(f"Retrieved {len(projections)} projections ({scope}, {season})")
+            return result
+
+        except SleeperAPIError as e:
+            logger.error(f"API error getting projections: {e}")
+            return {"error": f"Failed to retrieve projections: {e}",
+                    "retry_after": getattr(e, "retry_after", None)}
+        except Exception as e:
+            logger.error(f"Unexpected error getting projections: {e}")
+            return {
+                "error": "An unexpected error occurred while retrieving projections",
+                "suggestions": ["Try again in a few moments"],
+            }
+
+    async def get_available_players(
+        self,
+        league_id: str,
+        position: Optional[str] = None,
+        limit: int = 25,
+    ) -> dict:
+        """Active players undrafted/rosterless in a league, ranked by trending adds."""
+        try:
+            if limit < 1 or limit > 100:
+                return {
+                    "error": "limit must be between 1 and 100",
+                    "suggestions": ["Use limit=25 for a typical query"]
+                }
+            cache_key = f"available_players:{league_id}:{position or 'all'}:{limit}"
+            cached = self.cache.get(cache_key)
+            if cached is not None:
+                return cached
+
+            active, rosters, trending = await asyncio.gather(
+                self.client.get_active_players("nfl", position=position),
+                self.client.get_league_rosters(league_id),
+                self.client.get_trending_players("nfl", "add", limit=100),
+                return_exceptions=True,
+            )
+            if isinstance(active, Exception) or not active:
+                return {
+                    "error": "No active players could be retrieved",
+                    "suggestions": ["Try again in a few moments"],
+                }
+            if isinstance(rosters, Exception):
+                rosters = []
+            if isinstance(trending, Exception):
+                trending = []
+
+            rostered: set = set()
+            for roster in rosters:
+                rostered.update(roster.players or [])
+                rostered.update(roster.reserve or [])
+                rostered.update(roster.taxi or [])
+
+            trend_count = {t.player_id: t.count for t in trending}
+            available = [pid for pid in active if pid not in rostered]
+
+            def sort_key(pid: str) -> tuple:
+                player = active[pid]
+                return (
+                    -trend_count.get(pid, 0),
+                    -(float((player.stats or {}).get("pts_ppr", 0) or 0)),
+                    player.full_name or pid,
+                )
+
+            available.sort(key=sort_key)
+            top = available[:limit]
+
+            players_out = [
+                {
+                    "player_id": pid,
+                    "full_name": active[pid].full_name,
+                    "position": active[pid].position,
+                    "team": active[pid].team,
+                    "trend_adds_24h": trend_count.get(pid, 0),
+                }
+                for pid in top
+            ]
+            result = {
+                "league_id": league_id,
+                "position_filter": position,
+                "total_available": len(available),
+                "count": len(players_out),
+                "players": players_out,
+            }
+            self.cache.set(cache_key, result, AVAILABLE_PLAYERS_TTL)
+            logger.info(
+                f"Retrieved {len(players_out)} available players for league {league_id}"
+            )
+            return result
+
+        except SleeperAPIError as e:
+            logger.error(f"API error getting available players: {e}")
+            return {"error": f"Failed to retrieve available players: {e}",
+                    "retry_after": getattr(e, "retry_after", None)}
+        except Exception as e:
+            logger.error(f"Unexpected error getting available players: {e}")
+            return {
+                "error": "An unexpected error occurred while retrieving available players",
+                "suggestions": ["Try again in a few moments"],
+            }

@@ -61,9 +61,12 @@ async def test_player_and_matchup_tools_registered(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_tool_inventory_is_thirteen_and_no_trade_tools():
+async def test_tool_inventory_is_twentytwo_and_no_trade_advice_tools():
     async with create_connected_server_and_client_session(srv.mcp._mcp_server) as client:
         names = {t.name for t in (await client.list_tools()).tools}
     assert "analyze_trade_targets" not in names
     assert "evaluate_roster_needs" not in names
-    assert len(names) == 13
+    # 13 baseline + 9 new read-only tools (transactions, traded picks,
+    # league drafts, draft traded picks, playoff bracket, projections,
+    # user drafts, league history, available players)
+    assert len(names) == 22

@@ -1,0 +1,173 @@
+[
+ {
+  "status": null,
+  "date": "2026-09-24",
+  "stats": {
+   "adp_dd_ppr": 999.0,
+   "gp": 1.0,
+   "idp_qb_hit": 0.8,
+   "idp_sack": 0.34,
+   "idp_sack_yd": 1.89,
+   "idp_tkl": 2.18,
+   "idp_tkl_ast": 0.86,
+   "idp_tkl_loss": 0.34,
+   "idp_tkl_solo": 1.32,
+   "pos_adp_dd_ppr": 999.0,
+   "pts_half_ppr": 0.34,
+   "pts_ppr": 0.34,
+   "pts_std": 0.34
+  },
+  "category": "proj",
+  "last_modified": 1790348444916,
+  "week": 3,
+  "season": "2026",
+  "season_type": "regular",
+  "sport": "nfl",
+  "player": {
+   "fantasy_positions": [
+    "DL"
+   ],
+   "first_name": "Lukas",
+   "injury_body_part": null,
+   "injury_notes": null,
+   "injury_start_date": null,
+   "injury_status": null,
+   "last_name": "Van Ness",
+   "metadata": {
+    "channel_id": "1113708797081186304",
+    "genius_id": "1398587",
+    "rookie_year": "2023"
+   },
+   "news_updated": 1790037354089,
+   "position": "DL",
+   "team": "GB",
+   "team_abbr": null,
+   "team_changed_at": null,
+   "years_exp": 3
+  },
+  "team": "GB",
+  "player_id": "10885",
+  "opponent": "ATL",
+  "game_id": "202610312",
+  "updated_at": 1790348444916,
+  "week_shard": "3_5",
+  "company": "rotowire"
+ },
+ {
+  "status": null,
+  "date": "2026-09-24",
+  "stats": {
+   "adp_dd_ppr": 999.0,
+   "gp": 1.0,
+   "idp_pass_def": 0.05,
+   "idp_tkl": 0.58,
+   "idp_tkl_ast": 0.26,
+   "idp_tkl_solo": 0.32,
+   "pos_adp_dd_ppr": 999.0
+  },
+  "category": "proj",
+  "last_modified": 1790348444827,
+  "week": 3,
+  "season": "2026",
+  "season_type": "regular",
+  "sport": "nfl",
+  "player": {
+   "fantasy_positions": [
+    "DB"
+   ],
+   "first_name": "DeMarcco",
+   "injury_body_part": null,
+   "injury_notes": null,
+   "injury_start_date": null,
+   "injury_status": null,
+   "last_name": "Hellams",
+   "metadata": {
+    "channel_id": "1113708862952730624",
+    "genius_id": "1399267",
+    "rookie_year": "2023"
+   },
+   "news_updated": 1786807860387,
+   "position": "DB",
+   "team": "ATL",
+   "team_abbr": null,
+   "team_changed_at": null,
+   "years_exp": 3
+  },
+  "team": "ATL",
+  "player_id": "11050",
+  "opponent": "GB",
+  "game_id": "202610312",
+  "updated_at": 1790348444827,
+  "week_shard": "3_5",
+  "company": "rotowire"
+ },
+ {
+  "status": null,
+  "date": "2026-09-24",
+  "stats": {
+   "adp_dd_ppr": 186.0,
+   "bonus_rec_rb": 1.47,
+   "def_fum_td": 0.0,
+   "fum": 0.07,
+   "fum_lost": 0.03,
+   "gp": 1.0,
+   "pos_adp_dd_ppr": 44.0,
+   "pts_half_ppr": 6.14,
+   "pts_ppr": 6.87,
+   "pts_std": 5.4,
+   "rec": 1.47,
+   "rec_0_4": 0.29,
+   "rec_10_19": 0.44,
+   "rec_20_29": 0.29,
+   "rec_2pt": 0.0,
+   "rec_30_39": 0.15,
+   "rec_40p": 0.15,
+   "rec_5_9": 0.29,
+   "rec_fd": 0.95,
+   "rec_td": 0.1,
+   "rec_tgt": 1.94,
+   "rec_yd": 9.54,
+   "rush_2pt": 0.01,
+   "rush_40p": 0.06,
+   "rush_att": 6.21,
+   "rush_fd": 2.94,
+   "rush_td": 0.16,
+   "rush_yd": 29.39
+  },
+  "category": "proj",
+  "last_modified": 1790348444841,
+  "week": 3,
+  "season": "2026",
+  "season_type": "regular",
+  "sport": "nfl",
+  "player": {
+   "fantasy_positions": [
+    "RB"
+   ],
+   "first_name": "Chris",
+   "injury_body_part": null,
+   "injury_notes": null,
+   "injury_start_date": null,
+   "injury_status": null,
+   "last_name": "Brooks",
+   "metadata": {
+    "channel_id": "1113708736662237185",
+    "genius_id": "1401597",
+    "rookie_year": "2023"
+   },
+   "news_updated": 1790123710093,
+   "position": "RB",
+   "team": "GB",
+   "team_abbr": null,
+   "team_changed_at": null,
+   "years_exp": 3
+  },
+  "team": "GB",
+  "player_id": "11370",
+  "opponent": "ATL",
+  "game_id": "202610312",
+  "updated_at": 1790348444841,
+  "week_shard": "3_5",
+  "company": "rotowire"
+ }
+]

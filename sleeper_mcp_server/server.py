@@ -14,6 +14,7 @@ from .nfl_state import resolve_default_season
 from .tools.league_tools import LeagueTools
 from .tools.matchup_tools import MatchupTools
 from .tools.player_tools import PlayerTools
+from .tools.transaction_tools import TransactionTools
 from .models import NflState
 
 logger = logging.getLogger(__name__)
@@ -28,6 +29,7 @@ class AppContext:
     league: LeagueTools
     player: PlayerTools
     matchup: MatchupTools
+    transaction: TransactionTools
 
 
 @asynccontextmanager
@@ -41,6 +43,7 @@ async def lifespan(_server: FastMCP) -> AsyncIterator[AppContext]:
             league=LeagueTools(client, cache),
             player=PlayerTools(client, cache),
             matchup=MatchupTools(client, cache),
+            transaction=TransactionTools(client, cache),
         )
     finally:
         await client.close()
@@ -147,3 +150,91 @@ async def get_matchups(league_id: str, week: int, ctx: Context) -> dict[str, Any
 async def get_matchup_scores(league_id: str, week: int, ctx: Context) -> dict[str, Any]:
     """Get real-time scoring for matchups in a specific week."""
     return await _ctx(ctx).matchup.get_matchup_scores(league_id=league_id, week=week)
+
+
+@mcp.tool(title="Transactions", annotations=READ_ONLY)
+async def get_transactions(
+    league_id: str, week: int, ctx: Context,
+    type: Optional[Literal["trade", "waiver", "free_agent", "bomb"]] = None,
+    roster_id: Optional[int] = None,
+) -> dict[str, Any]:
+    """Get a week's transactions: trades, waiver adds/drops, and FAAB bids.
+
+    Optionally filter by transaction type or by a roster (team) involved.
+    """
+    return await _ctx(ctx).transaction.get_transactions(
+        league_id=league_id, week=week, type=type, roster_id=roster_id
+    )
+
+
+@mcp.tool(title="Traded Picks", annotations=READ_ONLY)
+async def get_traded_picks(league_id: str, ctx: Context) -> dict[str, Any]:
+    """Get draft picks in a league that have changed owners, per season/round."""
+    return await _ctx(ctx).transaction.get_traded_picks(league_id=league_id)
+
+
+@mcp.tool(title="League Drafts", annotations=READ_ONLY)
+async def get_league_drafts(league_id: str, ctx: Context) -> dict[str, Any]:
+    """List all drafts for a league, including rookie drafts."""
+    return await _ctx(ctx).transaction.get_league_drafts(league_id=league_id)
+
+
+@mcp.tool(title="Draft Traded Picks", annotations=READ_ONLY)
+async def get_draft_traded_picks(draft_id: str, ctx: Context) -> dict[str, Any]:
+    """Get traded picks for a specific draft."""
+    return await _ctx(ctx).transaction.get_draft_traded_picks(draft_id=draft_id)
+
+
+@mcp.tool(title="Playoff Bracket", annotations=READ_ONLY)
+async def get_playoff_bracket(
+    league_id: str, ctx: Context,
+    bracket: Literal["winners", "losers"] = "winners",
+) -> dict[str, Any]:
+    """Get the winners or losers playoff bracket with team names and advancement."""
+    return await _ctx(ctx).transaction.get_playoff_bracket(
+        league_id=league_id, bracket=bracket
+    )
+
+
+@mcp.tool(title="Player Projections", annotations=READ_ONLY)
+async def get_projections(
+    ctx: Context,
+    week: Optional[int] = None,
+    season: Optional[str] = None,
+    season_type: str = "regular",
+    limit: int = 50,
+) -> dict[str, Any]:
+    """Get player projections (week- or season-scoped) including ADP.
+
+    WARNING: Sleeper's /projections endpoint is UNDOCUMENTED and may
+    change or disappear without notice.
+    """
+    return await _ctx(ctx).player.get_projections(
+        week=week, season=season, season_type=season_type, limit=limit
+    )
+
+
+@mcp.tool(title="User Drafts", annotations=READ_ONLY)
+async def get_user_drafts(
+    username: str, ctx: Context, season: Optional[str] = None
+) -> dict[str, Any]:
+    """Get all drafts a user took part in for a season (defaults to current)."""
+    return await _ctx(ctx).transaction.get_user_drafts(username=username, season=season)
+
+
+@mcp.tool(title="League History", annotations=READ_ONLY)
+async def get_league_history(league_id: str, ctx: Context) -> dict[str, Any]:
+    """Follow a league's previous_league_id chain (max 10 seasons) with standings."""
+    return await _ctx(ctx).transaction.get_league_history(league_id=league_id)
+
+
+@mcp.tool(title="Available Players", annotations=READ_ONLY)
+async def get_available_players(
+    league_id: str, ctx: Context,
+    position: Optional[Literal["QB", "RB", "WR", "TE", "K", "DEF"]] = None,
+    limit: int = 25,
+) -> dict[str, Any]:
+    """Active players not rostered in the league, ranked by trending adds."""
+    return await _ctx(ctx).player.get_available_players(
+        league_id=league_id, position=position, limit=limit
+    )

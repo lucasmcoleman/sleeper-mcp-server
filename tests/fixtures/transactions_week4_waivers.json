@@ -1,0 +1,114 @@
+[
+ {
+  "status": "complete",
+  "type": "waiver",
+  "metadata": {
+   "notes": "Your waiver claim was processed successfully!"
+  },
+  "created": 1538549934115,
+  "settings": {
+   "waiver_bid": 7
+  },
+  "leg": 4,
+  "draft_picks": [],
+  "creator": "521611313037312",
+  "transaction_id": "353107652647321600",
+  "adds": {
+   "2460": 11
+  },
+  "drops": {
+   "1388": 11
+  },
+  "consenter_ids": [
+   11
+  ],
+  "roster_ids": [
+   11
+  ],
+  "status_updated": 1538550242085,
+  "waiver_budget": []
+ },
+ {
+  "status": "failed",
+  "type": "waiver",
+  "metadata": {
+   "notes": "This player was claimed by another owner."
+  },
+  "created": 1538549907102,
+  "settings": {
+   "waiver_bid": 6
+  },
+  "leg": 4,
+  "draft_picks": [],
+  "creator": "521611313037312",
+  "transaction_id": "353107539346612224",
+  "adds": {
+   "2214": 11
+  },
+  "drops": null,
+  "consenter_ids": [
+   11
+  ],
+  "roster_ids": [
+   11
+  ],
+  "status_updated": 1538550242085,
+  "waiver_budget": []
+ },
+ {
+  "status": "complete",
+  "type": "waiver",
+  "metadata": {
+   "notes": "Your waiver claim was processed successfully!"
+  },
+  "created": 1538549434251,
+  "settings": {
+   "waiver_bid": 3
+  },
+  "leg": 4,
+  "draft_picks": [],
+  "creator": "189140835533586432",
+  "transaction_id": "353105556065714176",
+  "adds": {
+   "3582": 1
+  },
+  "drops": null,
+  "consenter_ids": [
+   1
+  ],
+  "roster_ids": [
+   1
+  ],
+  "status_updated": 1538550242085,
+  "waiver_budget": []
+ },
+ {
+  "status": "complete",
+  "type": "waiver",
+  "metadata": {
+   "notes": "Your waiver claim was processed successfully!"
+  },
+  "created": 1538549314240,
+  "settings": {
+   "waiver_bid": 29
+  },
+  "leg": 4,
+  "draft_picks": [],
+  "creator": "521611313037312",
+  "transaction_id": "353105052703084544",
+  "adds": {
+   "5007": 11
+  },
+  "drops": {
+   "5010": 11
+  },
+  "consenter_ids": [
+   11
+  ],
+  "roster_ids": [
+   11
+  ],
+  "status_updated": 1538550242085,
+  "waiver_budget": []
+ }
+]

@@ -1,0 +1,109 @@
+[
+ {
+  "created": 1541128654870,
+  "creators": null,
+  "draft_id": "363923591479275520",
+  "draft_order": null,
+  "last_message_id": "363923668595961856",
+  "last_message_time": 1541128673273,
+  "last_picked": 1541128670727,
+  "league_id": "363923590359322624",
+  "metadata": {
+   "description": "",
+   "name": "supplemental",
+   "scoring_type": "ppr"
+  },
+  "season": "2018",
+  "season_type": "regular",
+  "settings": {
+   "cpu_autopick": 1,
+   "pick_timer": 120,
+   "rounds": 15,
+   "slots_bn": 5,
+   "slots_def": 1,
+   "slots_flex": 2,
+   "slots_k": 1,
+   "slots_qb": 1,
+   "slots_rb": 2,
+   "slots_te": 1,
+   "slots_wr": 2,
+   "teams": 10
+  },
+  "sport": "nfl",
+  "start_time": 1541125800000,
+  "status": "complete",
+  "type": "snake"
+ },
+ {
+  "created": 1535311003895,
+  "creators": null,
+  "draft_id": "339522618090594304",
+  "draft_order": null,
+  "last_message_id": "340254152309420032",
+  "last_message_time": 1535485420828,
+  "last_picked": 1535485371633,
+  "league_id": "339522552634306560",
+  "metadata": {
+   "description": "",
+   "name": "Mod league 2018",
+   "scoring_type": "half_ppr"
+  },
+  "season": "2018",
+  "season_type": "regular",
+  "settings": {
+   "alpha_sort": 0,
+   "cpu_autopick": 0,
+   "pick_timer": 600,
+   "player_type": 0,
+   "rounds": 13,
+   "slots_bn": 5,
+   "slots_flex": 2,
+   "slots_qb": 1,
+   "slots_rb": 2,
+   "slots_te": 1,
+   "slots_wr": 2,
+   "teams": 12
+  },
+  "sport": "nfl",
+  "start_time": 1535472012000,
+  "status": "complete",
+  "type": "snake"
+ },
+ {
+  "created": 1535071477128,
+  "creators": null,
+  "draft_id": "338517946827558912",
+  "draft_order": null,
+  "last_message_id": "338518188255895552",
+  "last_message_time": 1535071534745,
+  "last_picked": 1535071534074,
+  "league_id": "338517945695109120",
+  "metadata": {
+   "description": "",
+   "name": "IDP League",
+   "scoring_type": "ppr"
+  },
+  "season": "2018",
+  "season_type": "regular",
+  "settings": {
+   "cpu_autopick": 1,
+   "pick_timer": 120,
+   "rounds": 17,
+   "slots_bn": 5,
+   "slots_db": 1,
+   "slots_dl": 1,
+   "slots_flex": 2,
+   "slots_idp_flex": 1,
+   "slots_lb": 1,
+   "slots_qb": 1,
+   "slots_rb": 2,
+   "slots_te": 1,
+   "slots_wr": 2,
+   "teams": 10
+  },
+  "sport": "nfl",
+  "start_time": null,
+  "status": "complete",
+  "type": "snake"
+ }
+]
