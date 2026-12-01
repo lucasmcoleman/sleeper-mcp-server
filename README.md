@@ -2,6 +2,10 @@
 
 A Model Context Protocol (MCP) server that provides Claude Desktop with access to Sleeper Fantasy Football API data. This server enables users to query league information, player data, matchups, and draft results through natural language interactions with Claude.
 
+## Fork changes (lucasmcoleman)
+
+Adds 9 read-only tools (transactions, traded picks, drafts, brackets, projections) plus game-day reliability fixes: caching corrections, live-draft freeze handling, and unclaimed-team/bracket drops. See commits ahead of upstream.
+
 ## Features
 
 - **League Management**: Query leagues, rosters, users, and league settings
